@@ -1,8 +1,15 @@
-# Tuck 1.1.0
+# Tuck 1.2.0
 
 Notes and lists on the same page. An installable web app for one person: plain HTML, CSS and JavaScript, no build step, works offline.
 
 ## What's new
+
+**1.2.0** (25 December 2026)
+- Your own picture as a note's background, with crop, zoom, brightness and fade. The text colour adjusts to the picture
+- Separate banners for laptop and phone, with a switch to use the same one on both. Backgrounds have the same switch
+- Resize pictures in a note freely: tap one, then drag a corner. "Options" has an exact size slider
+- Update both devices before using these, so an older copy doesn't undo them. From this version on, settings added by newer versions are kept
+- The Google script has not changed
 
 **1.1.0** (25 December 2026)
 - Paper for each note: lined, grid, dotted, legal pad, blackboard, blueprint and six scenes. Text switches between dark and light to suit, and sits on the lines

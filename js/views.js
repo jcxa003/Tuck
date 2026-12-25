@@ -10,7 +10,7 @@ import { icon } from './icons.js';
 import { menu, sheet, toast, ask, confirm, copyText } from './ui.js';
 import { HUES, apply } from './look.js';
 import { url } from './img.js';
-import { paper, cls, style } from './papers.js';
+import { paperOf, cls, style, fill } from './papers.js';
 import { lookPage } from './lookpage.js';
 import { settingsPage, syncSheet } from './settings.js';
 import { toText, toHtml } from './doc.js';
@@ -64,7 +64,7 @@ function preview(n, ws, max) {
   return ls.slice(0, max).map(({ l, i }) => `<p class="l-${l.t}${l.on ? ' on' : ''}${l.on && strike ? ' st' : ''}" style="--i:${Math.min(3, l.i)}">${l.t === 'todo' ? '<i class="bx"></i>' : l.t === 'ul' ? '<i class="bu"></i>' : l.t === 'ol' ? `<i class="nu">${num[i]}.</i>` : ''}<span>${mark2(lineText(l).replace(/\n/g, ' ').slice(0, 180), ws)}</span></p>`).join('') + (more > 0 ? `<p class="mo">${more} more ${more === 1 ? 'line' : 'lines'}</p>` : '');
 }
 export function card(n, ws, o = {}) {
-  const pp = paper(n.paper), f = store.info(n), fo = !o.inFolder && store.folder(n.folder), c = f.todo, w = o.where && (n.arch ? 'In Archive' : '');
+  const pp = paperOf(n), f = store.info(n), fo = !o.inFolder && store.folder(n.folder), c = f.todo, w = o.where && (n.arch ? 'In Archive' : '');
   return `<article class="card${n.color ? ' hued' : ''}${n.pin && !n.trash ? ' pinned' : ''}${sel?.has(n.id) ? ' sel' : ''} ${cls(pp)}" style="${n.color ? `--hue:${HUES[n.color]};` : ''}${pp ? esc(style(pp)) : ''}" data-id="${n.id}" tabindex="0" role="button" aria-label="${esc(store.titleOf(n))}${n.pin ? ', pinned' : ''}">
 <div class="in-c">${f.img ? `<div class="th" data-th="${f.img}"></div>` : ''}<div class="cb"><h3>${n.icon ? `<span class="ci">${esc(n.icon)}</span>` : ''}${mark2(store.titleOf(n), ws)}</h3><div class="pv">${preview(n, ws, S.local.view === 'list' ? 2 : 8)}</div>
 <footer><span class="mt">${w ? esc(w) + ', ' : ''}${esc(n.trash ? `Deletes in ${plural(Math.max(1, 30 - Math.floor((Date.now() - n.trash) / 864e5)), 'day')}` : when(S.local.sort === 'created' ? n.created : n.edited))}${fo ? `<b>${esc(fo.icon ? fo.icon + ' ' : '')}${esc(fo.name)}</b>` : ''}${c.n && !n.lock ? `<b class="pg">${c.on}/${c.n}</b>` : ''}</span><button class="ib mm" data-more aria-label="Options for ${esc(store.titleOf(n))}">${icon('more')}</button></footer></div></div></article>`;
@@ -75,7 +75,7 @@ function wall(ns, ws, o) {
   const c = Array.from({ length: cols }, () => []); ns.forEach((n, i) => c[i % cols].push(card(n, ws, o))); return `<div class="wall ${list ? 'aslist' : ''}">${c.map(x => `<div class="col">${x.join('')}</div>`).join('')}</div>`;
 }
 addEventListener('resize', debounce(() => { if (!E.isEditing()) refresh(); else stale = true; }, 150));
-function thumbs(r) { $$('[data-th]', r).forEach(d => url(d.dataset.th, true).then(u => { if (u) d.style.backgroundImage = `url("${u}")`; })); }
+function thumbs(r) { $$('.card.pk-photo', r).forEach(d => fill(d, paperOf(S.notes.get(d.dataset.id)), true)); $$('[data-th]', r).forEach(d => url(d.dataset.th, true).then(u => { if (u) d.style.backgroundImage = `url("${u}")`; })); }
 const empty = (i, t, p, b = '') => `<div class="empty">${icon(i)}<h2>${t}</h2><p>${p}</p>${b}</div>`;
 
 // --- Notes

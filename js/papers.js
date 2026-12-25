@@ -1,6 +1,7 @@
 // Paper for a single note. Each one brings its own text colour, so writing stays readable in any theme.
 import { vars, get, isDark } from './look.js';
-import { mix, lum } from './util.js';
+import { mix, lum, contrast } from './util.js';
+import { url } from './img.js';
 const uri = s => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 1500" preserveAspectRatio="xMidYMax slice">${s}</svg>`)}")`;
 const grad = (id, ...c) => `<linearGradient id="${id}" x2="0" y2="1">${c.map((x, i) => `<stop offset="${i / (c.length - 1)}" stop-color="${x}"/>`).join('')}</linearGradient>`;
 const sky = (...c) => `<defs>${grad('g', ...c)}</defs><rect width="900" height="1500" fill="url(#g)"/>`;
@@ -26,11 +27,23 @@ export const PAPERS = [
   { id: 'night', name: 'Night', bg: '#232A4C', ink: '#EEF0FB' }, { id: 'rain', name: 'Rain', bg: '#33444F', ink: '#EEF3F5' },
 ].map(p => p.kind ? p : { ...p, kind: 'scene', img: uri(SCENES[p.id]) });
 export const paper = id => PAPERS.find(p => p.id === id);
-export const cls = p => p ? `papered pk-${p.kind}${p.kind === 'scene' ? '' : ' ruled'}` : '';
+export const paperOf = n => n.paper === 'photo' ? n.pp && { ...n.pp, id: 'photo', name: 'Your picture', kind: 'photo' } : paper(n.paper);
+export const cls = p => p ? `papered pk-${p.kind}${p.kind === 'scene' || p.kind === 'photo' ? '' : ' ruled'}` : '';
+// The picture itself has to be fetched from storage, so it is slotted in after the colours.
+export const fill = (el, p, thumb) => p?.kind === 'photo' && url(p.img, thumb).then(u => { if (u) el.style.setProperty('--scene', `url('${u}')`); });
+// Decide the text colour for a picture, and how much to fade it so writing stays readable.
+export function suit(px, set) {
+  const at = f => { const o = []; for (let i = 0; i < px.length; i += 4) o.push(f(px[i], px[i + 1], px[i + 2])); return o; }, h = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  const n = px.length / 4, sum = [0, 0, 0]; for (let i = 0; i < px.length; i++) if (i % 4 < 3) sum[i % 4] += px[i]; const avg = h(...sum.map(v => v / n)), dark = lum(avg) < .24, ink = dark ? '#F4F6F8' : '#16191D', bg = mix(avg, dark ? '#0B0E12' : '#FFFFFF', .72), all = at(h);
+  // Busy pictures get more fade, because small bright spots tangle with letters.
+  const L = all.map(lum), m = L.reduce((a, v) => a + v, 0) / n, busy = Math.sqrt(L.reduce((a, v) => a + (v - m) ** 2, 0) / n);
+  let fade = set; if (fade === undefined) for (fade = Math.min(60, 25 + 5 * Math.round(busy * 40)); fade < 90; fade += 5) { const c = all.map(x => contrast(mix(x, bg, fade / 100), ink)).sort((a, b) => a - b); if (c[Math.floor(c.length * .01)] >= 5) break; }
+  return { bg, ink, fade };
+}
 const memo = new Map();
 export function style(p) {
-  const t = get(isDark()), k = p.id + t.accent + t.fold; if (memo.has(k)) return memo.get(k);
+  const t = get(isDark()), k = [p.id, p.img, p.bg, p.fade, t.accent, t.fold].join(); if (p.kind !== 'photo' && memo.has(k)) return memo.get(k);
   const v = vars({ bg: p.bg, card: p.bg, ink: p.ink, accent: t.accent, fold: t.fold }), dark = lum(p.bg) < .2;
   const o = { card: p.bg, ink: p.ink, muted: mix(p.ink, p.bg, p.img ? .14 : dark ? .24 : .3), link: p.img ? mix(v.link, p.ink, .35) : v.link, line: p.line ? mix(p.line, p.ink, .12) : v.line, soft: v.soft, tint: v.tint, bad: dark ? '#FF9C93' : '#A3211A', ...(p.line ? { pl0: p.line } : {}) };
-  const s = Object.entries(o).map(([a, b]) => `--${a}:${b}`).join(';') + (p.img ? `;--scene:${p.img.replace(/"/g, "'")}` : ''); memo.set(k, s); return s;
+  const s = Object.entries(o).map(([a, b]) => `--${a}:${b}`).join(';') + (p.kind === 'photo' ? `;--wash:${p.fade}%` : p.img ? `;--scene:${p.img.replace(/"/g, "'")}` : ''); memo.set(k, s); return s;
 }

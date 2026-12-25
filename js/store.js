@@ -16,15 +16,21 @@ export const del = (n, k) => W(req(store(n, 'readwrite').delete(k)));
 export const get = (n, k) => req(store(n).get(k));
 export const keys = n => req(store(n).getAllKeys());
 
+// Settings added by a newer version of the app are carried along untouched, so an older copy can't lose them.
+const KNOWN = new Set('id title body imgs lock enc created edited cm folder tags color icon pin arch trash tpl sink strike mm paper pp'.split(' '));
+const rest = n => Object.fromEntries(Object.entries(n).filter(([k, v]) => !KNOWN.has(k) && v !== undefined));
+const hex = c => /^#[0-9a-f]{6}$/i.test(c || '');
+// A note's own background picture: which one, how it was cropped, and the text colour that suits it
+const photo = p => p && /^[\w-]+$/.test(p.img || '') && /^[\w-]+$/.test(p.src || '') && hex(p.bg) && hex(p.ink) ? { img: p.img, src: p.src, bg: p.bg, ink: p.ink, fade: Math.min(95, Math.max(0, +p.fade || 0)), bright: +p.bright || 100, crop: { z: +p.crop?.z || 1, x: +(p.crop?.x ?? .5), y: +(p.crop?.y ?? .5) } } : null;
 const norm = n => ({
   id: String(n.id), title: String(n.title || ''), body: String(n.body || ''), imgs: Array.isArray(n.imgs) ? n.imgs.map(String) : [], lock: !!n.lock, enc: n.enc || null,
   created: +n.created || Date.now(), edited: +n.edited || Date.now(), cm: +n.cm || 1,
   folder: n.folder || '', tags: Array.isArray(n.tags) ? n.tags.map(String) : [], color: /^[a-z]*$/.test(n.color || '') ? n.color || '' : '', icon: String(n.icon || '').slice(0, 16), pin: !!n.pin, arch: !!n.arch, trash: +n.trash || 0,
   tpl: !!n.tpl, sink: n.sink ?? null, strike: n.strike ?? null, mm: +n.mm || 1,
-  ...(/^[a-z-]+$/.test(n.paper || '') ? { paper: n.paper } : {}),
+  ...(/^[a-z-]+$/.test(n.paper || '') ? { paper: n.paper } : {}), ...(photo(n.pp) ? { pp: photo(n.pp) } : {}), ...rest(n),
 });
 const CONTENT = ['title', 'body', 'imgs', 'lock', 'enc', 'edited', 'cm'];
-const META = ['folder', 'tags', 'color', 'icon', 'pin', 'arch', 'trash', 'tpl', 'sink', 'strike', 'mm', 'paper'];
+const META = ['folder', 'tags', 'color', 'icon', 'pin', 'arch', 'trash', 'tpl', 'sink', 'strike', 'mm', 'paper', 'pp'];
 const pick = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k]]));
 
 let last = 0; export const stamp = () => (last = Math.max(Date.now(), last + 1));
@@ -96,7 +102,8 @@ export function removeFolder(id) {
   const u = ids.length ? setMeta(ids, { folder: '' }) : () => { }; setMisc('f:' + id, { ...f, gone: true }); return () => { setMisc('f:' + id, { ...f, gone: false }); u(); };
 }
 export const prefs = () => ({ strike: true, sink: false, ...(misc('prefs') || {}) });
-export const look = () => misc('look') || {};
+// Before 1.2 there was one banner for every device: it carries on as the laptop's, shared with the phone.
+export const look = () => { const l = misc('look') || {}; return l.banner && l.bannerLaptop === undefined ? { ...l, banner: null, bannerLaptop: l.banner, sameBanner: true } : l; };
 export const setLook = p => setMisc('look', { ...look(), ...p });
 export const vaults = () => [...S.misc].filter(([k]) => k.startsWith('v:')).map(([, v]) => v).sort((a, b) => b.m - a.m);
 export const visible = n => !n.tpl && !n.trash && !n.arch;
@@ -104,7 +111,7 @@ export function tags() { const m = new Map(); for (const n of S.notes.values()) 
 
 // --- images
 export async function addImage(rec) { const r = { id: 'i' + uid(), up: false, t: Date.now(), ...rec }; await put('images', r); return r.id; }
-export const usedImages = () => { const s = new Set(); for (const n of S.notes.values()) n.imgs.forEach(i => s.add(i)); const l = look(); for (const k of ['banner', 'bgLaptop', 'bgPhone']) if (l[k]) { s.add(l[k].img); s.add(l[k].src); } s.delete(undefined); return s; };
+export const usedImages = () => { const s = new Set(); for (const n of S.notes.values()) { n.imgs.forEach(i => s.add(i)); if (n.pp) { s.add(n.pp.img); s.add(n.pp.src); } } const l = look(); for (const k of ['bannerLaptop', 'bannerPhone', 'bgLaptop', 'bgPhone']) if (l[k]) { s.add(l[k].img); s.add(l[k].src); } s.delete(undefined); return s; };
 export async function gcImages() { const used = usedImages(); for (const r of await req(store('images').getAll())) if (!used.has(r.id) && Date.now() - (r.t || 0) > 7 * 864e5) await del('images', r.id); }
 export const allImages = () => req(store('images').getAll());
 
@@ -137,7 +144,7 @@ export function merge(remote) {
           }
         }
       }
-      out = { ...l, ...pick(con, CONTENT), ...meta, created: Math.min(l.created, r.created) };
+      out = { ...pick(l, ['id', 'created']), ...rest(r.mm > l.mm ? r : l), ...pick(con, CONTENT), ...meta, created: Math.min(l.created, r.created) };
     }
     if ((S.deleted[id] || 0) >= Math.max(out.cm, out.mm)) { if (l) { S.notes.delete(id); del('notes', id); del('base', id); S.base.delete(id); changed.push(id); } continue; }
     if (!l || canon(l) !== canon(out)) { S.notes.set(id, out); put('notes', out); changed.push(id); }

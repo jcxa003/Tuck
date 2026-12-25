@@ -1,6 +1,6 @@
 // The writing surface. Every line is its own block with its own type, so ordinary text
 // and tick boxes mix freely, and one selection can run across all of them.
-import { readLine, fromBody, toBody, mk, numbers, lineText, toText, toHtml, fromHtml, fromText, LISTS, autolink } from './doc.js';
+import { pct, toW, readLine, fromBody, toBody, mk, numbers, lineText, toText, toHtml, fromHtml, fromText, LISTS, autolink } from './doc.js';
 
 export class Editor {
   constructor(root, { onInput, onImage, onFiles, onLink, onState }) {
@@ -12,13 +12,14 @@ export class Editor {
     on('compositionstart', () => { this.composing = true; }); on('compositionend', () => { this.composing = false; });
     on('copy', e => this.copy(e)); on('cut', e => { if (this.copy(e)) this.edit(() => this.removeRange()); }); on('paste', e => this.paste(e));
     on('mousedown', e => { if (this.gutter(e) || e.target.closest?.('[data-t=img],[data-t=hr]')) e.preventDefault(); });
+    on('pointerdown', e => this.grab(e)); this.off_ = e => { if (this.pic && !e.target.closest?.('.pic')) this.pickPic(null); }; document.addEventListener('pointerdown', this.off_, true);
     on('click', e => this.click(e));
     on('dragstart', e => e.preventDefault()); on('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
     on('drop', e => { e.preventDefault(); const f = [...(e.dataTransfer?.files || [])]; if (f.length) { const r = document.caretRangeFromPoint?.(e.clientX, e.clientY); if (r && root.contains(r.startContainer)) this.select(r); this.cb.onFiles(f); } });
     this.sel = () => { if (root.contains(getSelection().anchorNode)) { this.lastSel = this.getSel(); this.cb.onState?.(this.state()); } };
     document.addEventListener('selectionchange', this.sel);
   }
-  dispose() { document.removeEventListener('selectionchange', this.sel); clearTimeout(this.ht); }
+  dispose() { document.removeEventListener('pointerdown', this.off_, true); document.removeEventListener('selectionchange', this.sel); clearTimeout(this.ht); }
 
   // --- load and read
   load(lines, keep = false) {
@@ -205,8 +206,20 @@ export class Editor {
   gutter(e) { const l = e.target.closest?.('.ln'); if (!l || l.dataset.t !== 'todo') return null; const x = l.getBoundingClientRect().left + parseFloat(getComputedStyle(l).paddingLeft); return e.clientX < x && e.clientX > x - 44 ? l : null; }
   click(e) {
     const g = this.gutter(e); if (g) { e.preventDefault(); return this.edit(() => this.tick([g])); }
-    const im = e.target.closest?.('[data-t=img]'); if (im) return this.cb.onImage?.(im, true);
+    const im = e.target.closest?.('[data-t=img]'); if (im) { if (this.dragged) { this.dragged = false; return; } if (e.target.closest('.popt') || !e.target.closest('.pic')) return e.target.closest('.popt') ? this.cb.onImage?.(im, true) : null; return this.pickPic(im); }
     const a = e.target.closest?.('a'); if (a) { e.preventDefault(); if (e.ctrlKey || e.metaKey) open(a.getAttribute('href'), '_blank', 'noopener'); else this.cb.onLink(a); }
+  }
+  // --- pictures: tap to select, drag a corner to resize
+  pickPic(d) { this.pic?.classList.remove('on'); this.pic = d; if (d) { this.root.blur(); d.classList.add('on'); d.querySelector('.psize').textContent = pct(d.dataset.w) + '%'; } }
+  setPic(d, n) { const w = toW(n); d.dataset.w = w; const s = d.querySelector('.pic'); if (s) { s.style.width = pct(w) + '%'; d.querySelector('.psize').textContent = pct(w) + '%'; } }
+  resizePic(d, n) { this.edit(() => this.setPic(d, n)); }
+  removePic(d) { this.pickPic(null); this.edit(() => d.remove()); }
+  grab(e) {
+    const h = e.target.closest?.('.hd'); if (!h) return; e.preventDefault(); const d = h.closest('.ln'), s = d.querySelector('.pic'), full = d.clientWidth, w0 = s.offsetWidth, r = s.offsetHeight / w0, x0 = e.clientX, y0 = e.clientY, sx = h.dataset.h[1] === 'e' ? 1 : -1, sy = h.dataset.h[0] === 's' ? 1 : -1, was = d.dataset.w; let n = pct(was);
+    h.setPointerCapture(e.pointerId); d.classList.add('sizing'); this.record();
+    const mv = m => { const a = (m.clientX - x0) * sx, b = (m.clientY - y0) * sy / r, w = w0 + (Math.abs(a) > Math.abs(b) ? a : b); n = Math.min(100, Math.max(10, 6400 / full, w / full * 100)); for (const k of [25, 50, 75, 100]) if (Math.abs(n - k) < 1.6) n = k; this.setPic(d, n); };
+    const end = c => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', stop); d.classList.remove('sizing'); this.dragged = true; setTimeout(() => { this.dragged = false; }, 60); if (c) this.setPic(d, pct(was)); this.refresh(); this.record(); this.changed(); }, up = () => end(false), stop = () => end(true);
+    h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', stop);
   }
   // The run of tick boxes around a line, and a line together with its indented children
   run(l) { const r = [l]; let p = l; while ((p = p.previousElementSibling)?.dataset.t === 'todo') r.unshift(p); p = l; while ((p = p.nextElementSibling)?.dataset.t === 'todo') r.push(p); return r; }

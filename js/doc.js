@@ -33,12 +33,15 @@ export const serial = l => {
   if (l.t === 'img') a += ` data-img="${esc(l.img)}" data-w="${l.w || 'l'}" data-ar="${l.ar || 1.5}"`;
   return `<div ${a}>${l.t === 'img' || l.t === 'hr' ? '' : l.h}</div>`;
 };
+// Picture width as a percentage of the note. Full width is stored as "l".
+export const pct = w => ({ s: 34, m: 62, l: 100 }[w]) || Math.min(100, Math.max(10, parseInt(w) || 100));
+export const toW = n => n >= 100 ? 'l' : String(Math.max(10, Math.round(n)));
 export const toBody = lines => lines.map(serial).join('');
 export function readLine(d) {
   const g = k => d.getAttribute('data-' + k);
   let t = g('t'); if (!TYPES.includes(t)) t = 'p';
   const l = mk(t, '', { i: Math.max(0, Math.min(6, parseInt(g('i')) || 0)), on: t === 'todo' && g('on') === '1' });
-  if (t === 'img') { l.img = (g('img') || '').replace(/[^\w-]/g, ''); l.w = /^[sml]$/.test(g('w')) ? g('w') : 'l'; l.ar = Math.min(20, Math.max(.05, parseFloat(g('ar')) || 1.5)); return l; }
+  if (t === 'img') { l.img = (g('img') || '').replace(/[^\w-]/g, ''); l.w = /^([sml]|[1-9]\d)$/.test(g('w')) ? g('w') : 'l'; l.ar = Math.min(20, Math.max(.05, parseFloat(g('ar')) || 1.5)); return l; }
   if (t === 'hr') return l;
   l.h = tidy(cleanInline(d)).replace(/<br>$/, '');
   return l;
@@ -113,7 +116,7 @@ export function toHtml(lines, { carry = true, imgSrc } = {}) {
     if (l.t === 'todo') out += `<p style="margin:0 0 0 ${l.i * 24}px">${l.on ? '☑' : '☐'} ${l.h}</p>`;
     else if (l.t === 'quote') out += `<blockquote>${l.h}</blockquote>`;
     else if (l.t === 'hr') out += '<hr>';
-    else if (l.t === 'img') { const s = imgSrc && imgSrc(l.img); if (s) out += `<p><img src="${s}" style="max-width:${{ s: 35, m: 65, l: 100 }[l.w]}%"></p>`; }
+    else if (l.t === 'img') { const s = imgSrc && imgSrc(l.img); if (s) out += `<p><img src="${s}" style="width:${pct(l.w)}%"></p>`; }
     else out += `<${l.t}>${l.h || '<br>'}</${l.t}>`;
   }
   closeTo(0);

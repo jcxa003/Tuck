@@ -24,13 +24,15 @@ export function vars(t) {
   const side = dark ? mix(t.bg, t.card, .55) : t.accent;
   return { bg: t.bg, card: t.card, ink: t.ink, accent: t.accent, fold: t.fold, link, muted, 'on-accent': on(t.accent), 'on-fold': on(t.fold), line: mix(t.card, t.ink, dark ? .2 : .16), soft: mix(t.card, t.ink, .07), side, 'on-side': dark ? t.ink : on(side), tint: dark ? '26%' : '20%' };
 }
+// Which picture a device shows. Kind is 'banner' or 'bg'.
+export const picOf = (kind, phone, l = store.look()) => l[kind + (phone && !l[kind === 'bg' ? 'sameBg' : 'sameBanner'] ? 'Phone' : 'Laptop')];
 let run = 0;
 export async function apply() {
   const l = store.look(), dark = isDark(), t = get(dark), r = document.documentElement, me = ++run; for (const [k, v] of Object.entries(vars(t))) r.style.setProperty('--' + k, v);
   r.style.colorScheme = dark ? 'dark' : 'light'; r.dataset.dark = dark ? 1 : 0; r.style.setProperty('--note-size', ({ s: 15, m: 16, l: 18.5 }[l.size] || 16) + 'px'); r.style.setProperty('--fade', (l.fade ?? 45) + '%');
   $('meta[name=theme-color]').content = t.bg; try { localStorage.setItem('tuck-boot', JSON.stringify({ bg: t.bg, ink: t.ink })); } catch { /* only a nicety */ }
-  const b = l[isPhone() ? 'bgPhone' : 'bgLaptop'], u = b ? await url(b.img) : null; if (me !== run) return; const d = $('#backdrop'); d.style.backgroundImage = u ? `url("${u}")` : ''; r.classList.toggle('has-bg', !!u);
-  const bn = l.banner ? await url(l.banner.img) : null; if (me !== run) return; r.classList.toggle('has-banner', !!l.banner); for (const e of document.querySelectorAll('.banner')) e.style.backgroundImage = bn ? `url("${bn}")` : '';
+  const b = picOf('bg', isPhone(), l), u = b ? await url(b.img) : null; if (me !== run) return; const d = $('#backdrop'); d.style.backgroundImage = u ? `url("${u}")` : ''; r.classList.toggle('has-bg', !!u);
+  const B = picOf('banner', isPhone(), l), bn = B ? await url(B.img) : null; if (me !== run) return; r.classList.toggle('has-banner', !!B); for (const e of document.querySelectorAll('.banner')) e.style.backgroundImage = bn ? `url("${bn}")` : '';
 }
 mq.addEventListener('change', apply); matchMedia('(max-width: 859px)').addEventListener('change', apply); addEventListener('tuck-image', apply);
 export const swatch = (t, on) => `<button class="tp" role="radio" aria-checked="${!!on}" data-theme="${esc(t.id)}" data-dark="${t.dark ? 1 : 0}"><span class="tv" style="background:${t.bg}"><i style="background:${t.dark ? mix(t.bg, t.card, .55) : t.accent}"></i><b style="background:${t.card};color:${t.ink}">Aa<u style="background:${t.fold}"></u></b></span><em>${esc(t.name)}</em></button>`;

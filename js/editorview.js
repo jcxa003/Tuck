@@ -3,7 +3,7 @@ import { S } from './store.js';
 import * as nav from './nav.js';
 import * as lock from './lock.js';
 import { Editor } from './editor.js';
-import { mk, fromBody, toBody, isBlank, todoCount, toText, toMd, toHtml, plain } from './doc.js';
+import { pct, mk, fromBody, toBody, isBlank, todoCount, toText, toMd, toHtml, plain } from './doc.js';
 import { icon } from './icons.js';
 import { sheet, menu, toast, ask, copyText } from './ui.js';
 import { askPin, setPin } from './pin.js';
@@ -11,7 +11,7 @@ import { shrink, url, blobOf } from './img.js';
 import { openCrop } from './imgedit.js';
 import { exportNote } from './exporter.js';
 import { HUES } from './look.js';
-import { PAPERS, paper, cls, style } from './papers.js';
+import { PAPERS, paperOf, cls, style, fill } from './papers.js';
 import { $, $$, el, esc, whenFull, today, pickFiles, plural, isPhone } from './util.js';
 let cur = null, onClosed = () => { }, last = 0; export const setClosed = f => { onClosed = f; };
 export const isEditing = () => !!cur;
@@ -24,7 +24,7 @@ function setM(p) { if (cur.id) { const u = store.setMeta(cur.id, p); paint(); re
 
 export async function openNote(id, o = {}) { const n = S.notes.get(id); if (!n || cur) return; if (n.lock && !await askPin(n.enc.v)) return; let body; try { body = await lock.readBody(n); } catch { return toast('This locked note could not be opened.'); } if (cur) return; show({ id, title: n.title, body, ...o }); }
 export function newNote(p = {}, lines, o = {}) { if (cur) return; show({ id: null, draft: { folder: '', tags: [], color: '', icon: '', pin: false, sink: null, strike: null, imgs: [], ...p }, title: p.title || '', body: toBody(lines || [mk()]), fresh: true, ...o }); }
-export function fromTemplate(id, p = {}) { const t = S.notes.get(id); if (t) newNote({ icon: t.icon, color: t.color, paper: t.paper, tags: t.tags, sink: t.sink, strike: t.strike, title: t.title.replace(/\{date\}/g, today()), ...p }, fromBody(t.body), { fromTpl: true }); }
+export function fromTemplate(id, p = {}) { const t = S.notes.get(id); if (t) newNote({ icon: t.icon, color: t.color, paper: t.paper, pp: t.pp, tags: t.tags, sink: t.sink, strike: t.strike, title: t.title.replace(/\{date\}/g, today()), ...p }, fromBody(t.body), { fromTpl: true }); }
 
 function show(o) {
   const w = el(`<div class="edwrap ${S.local.wide ? 'wide' : ''}"><div class="scrim"></div><section class="ed" role="dialog" aria-modal="true" aria-label="Note">
@@ -51,7 +51,7 @@ function show(o) {
 const lines = () => cur.ed.lines();
 function paint() {
   const n = note(); if (!n) return; const w = cur.w, p = store.prefs(), strike = n.strike ?? p.strike; cur.ed.sink = n.sink ?? p.sink; $('.body', w).classList.toggle('strike', strike);
-  const pp = paper(n.paper); $('.ed', w).className = `ed ${n.color ? 'hued' : ''} ${cls(pp)}`; $('.ed', w).style.cssText = `--hue:${HUES[n.color] || 'transparent'};${pp ? style(pp) : ''}`; rule(); $('[data-act=pin]', w).setAttribute('aria-pressed', n.pin); $('.em', w).innerHTML = n.icon ? esc(n.icon) : icon('smile'); $('.em', w).classList.toggle('none', !n.icon);
+  const pp = paperOf(n); $('.ed', w).className = `ed ${n.color ? 'hued' : ''} ${cls(pp)}`; $('.ed', w).style.cssText = `--hue:${HUES[n.color] || 'transparent'};${pp ? style(pp) : ''}`; fill($('.ed', w), pp); rule(); $('[data-act=pin]', w).setAttribute('aria-pressed', n.pin); $('.em', w).innerHTML = n.icon ? esc(n.icon) : icon('smile'); $('.em', w).classList.toggle('none', !n.icon);
   const f = store.folder(n.folder); $('[data-act=folder]', w).innerHTML = icon('folder') + `<span>${esc(n.tpl ? 'Template' : f ? f.name : 'No folder')}</span>`; $('[data-act=folder]', w).disabled = !!n.tpl;
   $('[data-act=tags]', w).innerHTML = icon('tag') + `<span>${n.tags.length ? esc(n.tags.join(', ')) : 'Add tags'}</span>`;
   $('.foot', w).textContent = cur.id ? `Edited ${whenFull(n.edited)}` : ''; status(cur.id ? (n.lock ? 'Saved and locked' : 'Saved') : ''); progress();
@@ -101,7 +101,7 @@ const act = {
   color: () => styleSheet(note(), p => setM(p)), icon: () => styleSheet(note(), p => setM(p), 'emoji'), folder: () => folderSheet(note().folder, f => setM({ folder: f })), tags: () => tagSheet(note().tags, t => setM({ tags: t })), lists: listSheet, more: moreSheet,
   fnext: () => jump(1), fprev: () => jump(-1), fclose() { $('.findbar', cur.w).hidden = true; cur.ed.find(''); },
 };
-export function shortcut(e) { if (cur && e.key === 'Escape' && nav.top() === cur.entry) { if (!$('.findbar', cur.w).hidden) act.fclose(); else close(); return true; } if (cur && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && nav.top() === cur.entry) { e.preventDefault(); openFind(); return true; } return !!cur && nav.top() === cur.entry; }
+export function shortcut(e) { if (cur?.ed.pic && nav.top() === cur.entry && ['Escape', 'Delete', 'Backspace'].includes(e.key) && e.target !== cur.ti && !e.target.closest?.('.findbar')) { e.preventDefault(); if (e.key === 'Escape') cur.ed.pickPic(null); else dropPic(cur, cur.ed.pic); return true; } if (cur && e.key === 'Escape' && nav.top() === cur.entry) { if (!$('.findbar', cur.w).hidden) act.fclose(); else close(); return true; } if (cur && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && nav.top() === cur.entry) { e.preventDefault(); openFind(); return true; } return !!cur && nav.top() === cur.entry; }
 function openFind(q) { const b = $('.findbar', cur.w), i = $('input', b); b.hidden = false; if (q) i.value = q; cur.hit = 0; hits(); if (!q) i.focus(); }
 function hits() { const n = cur.ed.find($('.findbar input', cur.w).value); $('.fc', cur.w).textContent = n ? `${cur.hit + 1} of ${n}` : 'None'; if (n) cur.ed.showHit(cur.hit); return n; }
 function jump(d) { const n = cur.ed.hits?.length; if (!n) return; cur.ed.find($('.findbar input', cur.w).value); cur.hit = (cur.hit + d + n) % n; $('.fc', cur.w).textContent = `${cur.hit + 1} of ${n}`; cur.ed.showHit(cur.hit); }
@@ -111,13 +111,18 @@ async function addImages(files) {
   for (const f of files) try { const s = await shrink(f), vid = n.lock && n.enc.v; out.push(mk('img', '', { img: vid ? await lock.lockedImage(s.blob, vid, s.w, s.h) : await store.addImage(s), w: 'l', ar: +(s.w / s.h).toFixed(3) })); } catch (e) { toast(e.message); }
   if (cur !== c || !out.length) return; c.ed.edit(() => c.ed.insert(out)); $('#toast')?.remove();
 }
-export function fillImage(d) { const id = d.dataset.img; d.innerHTML = `<span class="ph" style="aspect-ratio:${+d.dataset.ar || 1.5}"><em>Picture still on its way</em></span>`; url(id).then(u => { if (u) { const i = new Image(); i.alt = 'Picture'; i.src = u; i.style.aspectRatio = d.dataset.ar; i.draggable = false; d.replaceChildren(i); } }); }
-addEventListener('tuck-image', e => { if (cur) for (const d of $$(`.body [data-img="${e.detail}"]`, cur.w)) fillImage(d); });
+export function fillImage(d) {
+  const id = d.dataset.img, w = pct(d.dataset.w); d.innerHTML = `<span class="pic" style="width:${w}%"><span class="ph" style="aspect-ratio:${+d.dataset.ar || 1.5}"><em>Picture still on its way</em></span>${['nw', 'ne', 'sw', 'se'].map(h => `<i class="hd" data-h="${h}"></i>`).join('')}<span class="pbar"><b class="psize">${w}%</b><button class="popt" type="button">Options</button></span></span>`;
+  url(id).then(u => { if (u) { const i = new Image(); i.alt = 'Picture'; i.src = u; i.style.aspectRatio = d.dataset.ar; i.draggable = false; $('.ph', d)?.replaceWith(i); } });
+}
+addEventListener('tuck-image', e => { if (cur) for (const d of $$(`.body [data-img="${e.detail}"]`, cur.w)) fillImage(d); if (cur && note()?.pp?.img === e.detail) paint(); });
+function dropPic(c, d) { c.ed.removePic(d); toast('Picture removed', () => cur === c && c.ed.undo()); }
 async function imageLine(d, clicked) {
   if (!clicked) return fillImage(d); const u = await url(d.dataset.img), c = cur; if (!u || !c) return;
-  const s = sheet({ title: 'Picture', cls: 'pic', body: `<img class="big" src="${u}" alt="Picture"><div class="seg" role="radiogroup" aria-label="Size in the note">${[['s', 'Small'], ['m', 'Medium'], ['l', 'Full width']].map(([k, l]) => `<button role="radio" data-w="${k}" aria-checked="${d.dataset.w === k}">${l}</button>`).join('')}</div>`, foot: `<button class="btn ghost rm">Remove</button><button class="btn ghost sv">Save a copy</button><button class="btn ghost cr">Crop</button>` });
-  $('.seg', s.el).onclick = e => { const b = e.target.closest('button'); if (!b) return; $$('.seg button', s.el).forEach(x => x.setAttribute('aria-checked', x === b)); c.ed.edit(() => { d.dataset.w = b.dataset.w; }); };
-  $('.rm', s.foot).onclick = async () => { await s.close(); c.ed.edit(() => d.remove()); toast('Picture removed', () => cur === c && c.ed.undo()); };
+  const s = sheet({ title: 'Picture', cls: 'pic', body: `<img class="big" src="${u}" alt="Picture"><label class="sl"><span>Size in the note <b class="pv2">${pct(d.dataset.w)}%</b></span><input type="range" class="pw" min="10" max="100" value="${pct(d.dataset.w)}"></label><div class="seg quick">${[[25, 'Small'], [50, 'Half'], [75, 'Large'], [100, 'Full']].map(([k, l]) => `<button type="button" data-n="${k}">${l}</button>`).join('')}</div>`, foot: `<button class="btn ghost rm">Remove</button><button class="btn ghost sv">Save a copy</button><button class="btn ghost cr">Crop</button>` });
+  const size = n => { $('.pw', s.el).value = n; $('.pv2', s.el).textContent = n + '%'; }; $('.pw', s.el).oninput = e => { size(+e.target.value); c.ed.setPic(d, +e.target.value); }; $('.pw', s.el).onchange = e => c.ed.resizePic(d, +e.target.value);
+  $('.seg', s.el).onclick = e => { const b = e.target.closest('button'); if (b) { size(+b.dataset.n); c.ed.resizePic(d, +b.dataset.n); } };
+  $('.rm', s.foot).onclick = async () => { await s.close(); dropPic(c, d); };
   $('.sv', s.foot).onclick = async () => { const b = await blobOf(d.dataset.img); const a = document.createElement('a'); a.href = u; a.download = 'picture.' + (b.type.split('/')[1] || 'webp'); a.click(); };
   $('.cr', s.foot).onclick = async () => { const b = await blobOf(d.dataset.img); await s.close(); const r = await openCrop({ blob: b, title: 'Crop and adjust', aspect: null }); if (!r || cur !== c) return; const n = note(), vid = n.lock && n.enc.v, id = vid ? await lock.lockedImage(r.blob, vid, r.w, r.h) : await store.addImage({ blob: r.blob, w: r.w, h: r.h }); c.ed.edit(() => { d.dataset.img = id; d.dataset.ar = (r.w / r.h).toFixed(3); fillImage(d); }); };
 }
@@ -147,7 +152,7 @@ async function moreSheet() {
     saved && navigator.share && { icon: 'share', label: 'Share', run: () => navigator.share({ title: n.title, text: (n.title ? n.title + '\n\n' : '') + toText(lines()) }).catch(() => { }) },
     saved && { icon: 'down', label: 'Export', sub: 'PDF, Markdown or text', run: () => exportSheet(S.notes.get(id)) }, saved && '-',
     saved && !n.tpl && (n.lock ? { icon: 'unlock', label: 'Remove lock', run: async () => { await commit(); await lock.unlockNote(id); await reload(); toast('Lock removed'); } } : { icon: 'lock', label: 'Lock with PIN', run: () => lockNote(id) }),
-    saved && { icon: 'file', label: 'Duplicate', run: () => leave(() => duplicate(id)) }, saved && !n.tpl && !n.lock && { icon: 'template', label: 'Save as template', run: () => { store.create({ title: n.title || 'My template', body: n.body, icon: n.icon, color: n.color, paper: n.paper, tags: n.tags, tpl: true, sink: n.sink, strike: n.strike }); toast('Saved to your templates'); } }, saved && '-',
+    saved && { icon: 'file', label: 'Duplicate', run: () => leave(() => duplicate(id)) }, saved && !n.tpl && !n.lock && { icon: 'template', label: 'Save as template', run: () => { store.create({ title: n.title || 'My template', body: n.body, icon: n.icon, color: n.color, paper: n.paper, pp: n.pp, tags: n.tags, tpl: true, sink: n.sink, strike: n.strike }); toast('Saved to your templates'); } }, saved && '-',
     saved && !n.tpl && { icon: 'archive', label: n.arch ? 'Move out of Archive' : 'Archive', run: () => leave(() => archive([id], !n.arch)) }, saved && { icon: 'trash', label: 'Delete', danger: true, run: () => leave(() => trash([id])) }]);
 }
 async function reload() { const c = cur, n = note(); if (!c) return; const b = await lock.readBody(n); c.ed.load(fromBody(b)); c.ti.value = n.title; c.savedT = n.title; c.savedB = c.ed.body(); paint(); }
@@ -163,15 +168,23 @@ export function archive(ids, on = true) { const u = store.setMeta(ids, { arch: o
 export async function duplicate(id) { const n = S.notes.get(id); if (n.lock) return toast('Remove the lock first, then duplicate.'); const c = store.create({ ...n, id: undefined, title: n.title ? n.title + ' (copy)' : '', pin: false, created: Date.now(), edited: Date.now() }); toast('Duplicated', () => store.destroy(c.id)); }
 const EMO = '📝 📌 ⭐ ❤️ ✅ 💡 🔥 🎯 📅 ⏰ 🗓️ 📓 📚 📖 🎓 💼 🏢 💻 📞 ✉️ 💰 🧾 💳 🏦 🛒 🛍️ 🥬 🍎 🍞 🍳 🍜 🍰 ☕ 🍷 🧳 ✈️ 🚆 🚗 🗺️ 🏖️ ⛰️ 🏨 🛂 📷 🎵 🎬 🎮 ⚽ 🏃 🧘 💊 🏥 🦷 👶 👨‍👩‍👧 🐶 🐱 🌱 🌸 ☀️ 🌧️ 🏠 🛋️ 🔧 🧹 🔑 🔒 🎁 🎂 🎄 🎉 💍 👗 👟 🧠 🙏 🌙 🚀 ⚠️ ❓'.split(' ');
 export function styleSheet(n, on, tab = 'paper', only) {
-  let c = n.color, i = n.icon, pp = n.paper || ''; const tabs = [['paper', 'Paper'], ['color', 'Colour'], ['emoji', 'Emoji']];
-  const pane = { paper: () => `<div class="paps" role="radiogroup" aria-label="Paper">${[{ id: '', name: 'Plain' }, ...PAPERS].map(p => `<button role="radio" data-p="${p.id}" aria-checked="${pp === p.id}"><span class="pap ${p.id ? cls(p) : 'none'}" style="${p.id ? esc(style(p)) : ''}">${p.id ? 'Aa' : icon('x')}</span><em>${p.name}</em></button>`).join('')}</div>`,
+  let c = n.color, i = n.icon, pp = n.paper || '', mine = n.pp; const tabs = [['paper', 'Paper'], ['color', 'Colour'], ['emoji', 'Emoji']];
+  // Pictures already used on other notes can be picked again with one tap.
+  const pics = () => { const m = new Map(); if (mine) m.set(mine.img, mine); for (const x of [...S.notes.values()].sort((a, b) => b.mm - a.mm)) if (x.pp && x.paper === 'photo' && m.size < 6 && !m.has(x.pp.img)) m.set(x.pp.img, x.pp); return [...m.values()]; };
+  const tile = (attr, on, p, name, inner) => `<button role="radio" ${attr} aria-checked="${on}"><span class="pap ${p ? cls(p) : 'none'}" style="${p ? esc(style(p)) : ''}">${inner}</span><em>${name}</em></button>`;
+  const pane = { paper: () => `<div class="paps" role="radiogroup" aria-label="Paper">${tile('data-p=""', !pp, null, 'Plain', icon('x'))}<button data-addp><span class="pap none">${icon('image')}</span><em>Add picture</em></button>${pics().map(q => { const p = paperOf({ paper: 'photo', pp: q }), on = pp === 'photo' && mine?.img === q.img; return tile(`data-ph="${q.img}"`, on, p, on ? 'Adjust' : 'Your picture', on ? icon('edit') : 'Aa'); }).join('')}${PAPERS.map(p => tile(`data-p="${p.id}"`, pp === p.id, p, p.name, 'Aa')).join('')}</div>${n.lock ? '<p class="hint">A background picture isn’t locked with the note, so don’t use a private one here.</p>' : ''}`,
     color: () => `<div class="hues" role="radiogroup" aria-label="Colour"><button role="radio" data-c="" aria-label="No colour" aria-checked="${!c}" class="hue nil"></button>${Object.keys(HUES).map(k => `<button role="radio" data-c="${k}" aria-label="${k}" aria-checked="${c === k}" class="hue" style="--h:${HUES[k]}"></button>`).join('')}</div><p class="hint">Colour also tints lined, grid and dotted paper. Scenes keep their own colours.</p>`,
     emoji: () => `<div class="emos"><button data-e="" class="no" aria-label="No emoji">${icon('x')}</button>${EMO.map(e => `<button data-e="${e}" aria-pressed="${e === i}">${e}</button>`).join('')}</div><label class="fm">Any other emoji<input class="in oe" maxlength="16" placeholder="Type or paste one" autocomplete="off"></label>` };
   const s = sheet({ title: only ? 'Choose an emoji' : 'Paper, colour and emoji', cls: 'styles', body: `${only ? '' : `<div class="seg" role="radiogroup" aria-label="Choose what to change">${tabs.map(([k, l]) => `<button role="radio" data-tab2="${k}">${l}</button>`).join('')}</div>`}<div class="pane"></div>` });
-  const draw = () => { $('.pane', s.el).innerHTML = pane[tab](); $$('[data-tab2]', s.el).forEach(b => b.setAttribute('aria-checked', b.dataset.tab2 === tab)); const o = $('.oe', s.el); if (o) o.oninput = e => { const v = [...new Intl.Segmenter().segment(e.target.value.trim())].map(x => x.segment).pop() || ''; if (v) on({ icon: v }); }; }; draw();
+  const draw = () => { $('.pane', s.el).innerHTML = pane[tab](); if (tab === 'paper') { const ps = pics(); $$('[data-ph]', s.el).forEach(b => fill($('.pap', b), paperOf({ paper: 'photo', pp: ps.find(q => q.img === b.dataset.ph) }), true)); } $$('[data-tab2]', s.el).forEach(b => b.setAttribute('aria-checked', b.dataset.tab2 === tab)); const o = $('.oe', s.el); if (o) o.oninput = e => { const v = [...new Intl.Segmenter().segment(e.target.value.trim())].map(x => x.segment).pop() || ''; if (v) on({ icon: v }); }; }; draw();
+  const choose = q => { const y = $('.pane', s.el)?.scrollTop; mine = q; pp = 'photo'; on({ paper: 'photo', pp: q }); if (s.el.isConnected) { draw(); $('.pane', s.el).scrollTop = y; } };
+  const crop = async (blob, src, old) => { const r = await openCrop({ blob, title: 'Note background', aspect: 3 / 4, out: 1500, crop: old?.crop, bright: old?.bright, note: { fade: old?.fade }, hint: 'Drag to move, pinch or scroll to zoom. A wide laptop window shows the middle part.' }); if (!r) return; choose({ img: await store.addImage({ blob: r.blob, w: r.w, h: r.h }), src: src || await store.addImage(await shrink(blob, 2000, .82)), bg: r.bg, ink: r.ink, fade: r.fade, bright: r.bright, crop: r.crop }); };
+  const addPaper = async () => { const [f] = await pickFiles('image/*'); if (!f) return; try { (await createImageBitmap(f)).close(); } catch { return toast('That picture could not be opened. Try a JPG or PNG.'); } crop(f); };
+  const adjust = async () => { const b = await blobOf(mine.src); if (!b) return toast('The original picture is still on its way from Drive.'); crop(b, mine.src, mine); };
   s.body.onclick = e => {
     const b = x => e.target.closest(x), pick = (x, a, v) => $$(x, s.el).forEach(y => y.setAttribute(a, y === v)); let t;
-    if ((t = b('[data-tab2]'))) { tab = t.dataset.tab2; draw(); } else if ((t = b('[data-p]'))) { pp = t.dataset.p; pick('[data-p]', 'aria-checked', t); on({ paper: pp || undefined }); }
+    if ((t = b('[data-tab2]'))) { tab = t.dataset.tab2; draw(); } else if (b('[data-addp]')) addPaper(); else if ((t = b('[data-ph]'))) { const q = pics().find(x => x.img === t.dataset.ph); if (pp === 'photo' && mine?.img === q.img) return adjust(); choose(q); }
+    else if ((t = b('[data-p]'))) { const y = $('.pane', s.el).scrollTop; pp = t.dataset.p; on({ paper: pp || undefined }); draw(); $('.pane', s.el).scrollTop = y; }
     else if ((t = b('[data-c]'))) { c = t.dataset.c; pick('[data-c]', 'aria-checked', t); on({ color: c }); } else if ((t = b('[data-e]'))) { i = t.dataset.e; pick('[data-e]', 'aria-pressed', t); on({ icon: i }); }
   };
 }
