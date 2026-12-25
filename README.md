@@ -1,8 +1,13 @@
-# Tuck 1.2.0
+# Tuck 1.2.1
 
 Notes and lists on the same page. An installable web app for one person: plain HTML, CSS and JavaScript, no build step, works offline.
 
 ## What's new
+
+**1.2.1** (25 December 2026)
+- Fixed: text stayed pale after switching from a dark theme to a light one (and dark the other way round)
+- Simpler themes: pick one from a single set. Turn on "Change with my device" if you want a light and a dark one
+- The Google script has not changed
 
 **1.2.0** (25 December 2026)
 - Your own picture as a note's background, with crop, zoom, brightness and fade. The text colour adjusts to the picture

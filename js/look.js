@@ -29,10 +29,11 @@ export const picOf = (kind, phone, l = store.look()) => l[kind + (phone && !l[ki
 let run = 0;
 export async function apply() {
   const l = store.look(), dark = isDark(), t = get(dark), r = document.documentElement, me = ++run; for (const [k, v] of Object.entries(vars(t))) r.style.setProperty('--' + k, v);
+  r.style.background = r.style.color = ''; // let go of the colours boot.js painted for the first moment
   r.style.colorScheme = dark ? 'dark' : 'light'; r.dataset.dark = dark ? 1 : 0; r.style.setProperty('--note-size', ({ s: 15, m: 16, l: 18.5 }[l.size] || 16) + 'px'); r.style.setProperty('--fade', (l.fade ?? 45) + '%');
   $('meta[name=theme-color]').content = t.bg; try { localStorage.setItem('tuck-boot', JSON.stringify({ bg: t.bg, ink: t.ink })); } catch { /* only a nicety */ }
   const b = picOf('bg', isPhone(), l), u = b ? await url(b.img) : null; if (me !== run) return; const d = $('#backdrop'); d.style.backgroundImage = u ? `url("${u}")` : ''; r.classList.toggle('has-bg', !!u);
   const B = picOf('banner', isPhone(), l), bn = B ? await url(B.img) : null; if (me !== run) return; r.classList.toggle('has-banner', !!B); for (const e of document.querySelectorAll('.banner')) e.style.backgroundImage = bn ? `url("${bn}")` : '';
 }
 mq.addEventListener('change', apply); matchMedia('(max-width: 859px)').addEventListener('change', apply); addEventListener('tuck-image', apply);
-export const swatch = (t, on) => `<button class="tp" role="radio" aria-checked="${!!on}" data-theme="${esc(t.id)}" data-dark="${t.dark ? 1 : 0}"><span class="tv" style="background:${t.bg}"><i style="background:${t.dark ? mix(t.bg, t.card, .55) : t.accent}"></i><b style="background:${t.card};color:${t.ink}">Aa<u style="background:${t.fold}"></u></b></span><em>${esc(t.name)}</em></button>`;
+export const swatch = (t, on, idle) => `<button class="tp${idle ? ' idle' : ''}" role="radio" aria-checked="${!!on}" data-theme="${esc(t.id)}" data-dark="${t.dark ? 1 : 0}"><span class="tv" style="background:${t.bg}"><i style="background:${t.dark ? mix(t.bg, t.card, .55) : t.accent}"></i><b style="background:${t.card};color:${t.ink}">Aa<u style="background:${t.fold}"></u></b></span><em>${esc(t.name)}</em></button>`;

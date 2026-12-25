@@ -43,7 +43,7 @@ export function go(view) {
 function mark() { const v = current().split(':')[0], t = { list: 'library' }[v] || v; $$('[data-tab]').forEach(b => b.setAttribute('aria-current', b.dataset.tab === t ? 'page' : 'false')); side(); }
 let stale = false; export function refresh() { if (E.isEditing()) { stale = true; return; } stale = false; pageOf()?.page.render(); side(); }
 E.setClosed(() => refresh()); const later = debounce(refresh, 30); store.onChange(ids => { if (ids.some(i => i === 'look' || i === '*')) apply(); if (E.isEditing()) stale = true; else later(); });
-addEventListener('tuck-image', () => later());
+addEventListener('tuck-image', () => later()); matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => later());
 function side() {
   const v = current(), d = $('#sidefolders'); if (!d) return; const c = new Map(); for (const n of S.notes.values()) if (store.visible(n)) c.set(n.folder, (c.get(n.folder) || 0) + 1);
   d.innerHTML = store.folders().map(f => `<button data-view="list:folder:${f.id}" aria-current="${v === 'list:folder:' + f.id ? 'page' : 'false'}"><span class="fe">${f.icon ? esc(f.icon) : icon('folder')}</span><span class="nm">${esc(f.name)}</span><small>${c.get(f.id) || 0}</small></button>`).join('') || '<p>Folders you make show up here.</p>';
