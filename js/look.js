@@ -33,13 +33,15 @@ async function tone(id) {
   if (tones.has(id)) return tones.get(id); const b = await blobOf(id); if (!b) return null; const bm = await createImageBitmap(b), c = document.createElement('canvas'); c.width = 100; c.height = 24;
   const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0, bm.width * .6, bm.height, 0, 0, 100, 24); bm.close(); const t = suit(x.getImageData(0, 0, 100, 24).data, undefined, 4.5, .03); tones.set(id, t); return t;
 }
+// Where the banner sits, chosen per device. 1.4.0 had one choice for both, which carries over.
+export const styleOf = (phone, l = store.look()) => (l[phone ? 'bannerStylePhone' : 'bannerStyleLaptop'] || l.bannerStyle) === 'top' ? 'top' : 'in';
 let run = 0;
 export async function apply() {
   const l = store.look(), dark = isDark(), t = get(dark), r = document.documentElement, me = ++run; for (const [k, v] of Object.entries(vars(t))) r.style.setProperty('--' + k, v);
   r.style.background = r.style.color = ''; // let go of the colours boot.js painted for the first moment
   r.style.colorScheme = dark ? 'dark' : 'light'; r.dataset.dark = dark ? 1 : 0; r.style.setProperty('--note-size', ({ s: 15, m: 16, l: 18.5 }[l.size] || 16) + 'px'); r.style.setProperty('--fade', (l.fade ?? 45) + '%');
   $('meta[name=theme-color]').content = t.bg; try { localStorage.setItem('tuck-boot', JSON.stringify({ bg: t.bg, ink: t.ink })); } catch { /* only a nicety */ }
-  const B = picOf('banner', isPhone(), l), inside = l.bannerStyle !== 'top'; r.classList.toggle('has-banner', !!B); r.classList.toggle('banner-in', !!B && inside); // before anything loads, so the header never changes height
+  const B = picOf('banner', isPhone(), l), inside = styleOf(isPhone(), l) === 'in'; r.classList.toggle('has-banner', !!B); r.classList.toggle('banner-in', !!B && inside); // before anything loads, so the header never changes height
   const b = picOf('bg', isPhone(), l), u = b ? await url(b.img) : null; if (me !== run) return; const d = $('#backdrop'); d.style.backgroundImage = u ? `url("${u}")` : ''; r.classList.toggle('has-bg', !!u);
   const bn = B ? await url(B.img) : null, tn = B && inside ? await tone(B.img).catch(() => null) : null; if (me !== run) return;
   r.style.setProperty('--bn', bn ? `url('${bn}')` : 'none'); r.style.setProperty('--bn-ink', tn?.ink || t.ink); r.style.setProperty('--bn-bg', tn?.bg || t.bg); r.style.setProperty('--bn-fade', (tn?.fade ?? 80) + '%'); for (const e of document.querySelectorAll('.banner')) e.style.backgroundImage = bn ? `url("${bn}")` : '';

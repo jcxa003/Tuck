@@ -175,7 +175,7 @@ details{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;paddin
 .fp{width:100%;min-height:54px}
 
 /* banner as the header itself: picture behind the title and sync button */
-.bstyle{margin-top:10px}.banner-in .banner{display:none!important}
+.bstyle{margin-top:8px}.bstyle .seg{max-width:none}.bstyle .seg button{font-size:14px;min-width:0;padding:0 4px}.pcard:has(.bstyle){grid-template-rows:130px auto auto auto auto}.banner-in .banner{display:none!important}
 .banner-in header.ph{height:116px;margin:0 -32px 18px;padding:0 32px 14px;align-items:flex-end;color:var(--bn-ink);border-radius:0 0 14px 14px;--f1:color-mix(in srgb,var(--bn-bg) var(--bn-fade),transparent);background:linear-gradient(to right,var(--f1) 0 34%,color-mix(in srgb,var(--bn-bg) 8%,transparent) 72%),var(--bn,none) center/cover no-repeat var(--soft)}
 .banner-in header.ph h1{line-height:42px;font-size:30px}.banner-in header.ph>:is(.ib,.sync:not(.s-off,.s-error,.s-pass)){color:var(--ink);background:color-mix(in srgb,var(--card) 90%,transparent)}.banner-in header.ph>.ib{width:42px;height:42px;border-radius:21px}.banner-in header.ph>.ib:first-child{margin-left:0;margin-right:4px}
 .banner-in #selbar{height:116px;align-items:flex-end;padding-bottom:12px}.banner-in #selbar span{line-height:44px}
@@ -195,6 +195,6 @@ details{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;paddin
 .ed,.wide .ed{width:100%;box-shadow:none}.wdo,.wd{display:none!important}.eh{height:56px;padding:0 4px}.es{scrollbar-gutter:auto}.ei{--px:18px;padding:6px 18px 60px}:root{--pitch:38px}.ruled .ln[data-t=todo]::before{top:calc(var(--pitch)/2 - 12px)}.ti{font-size:23px}
 .tb{order:4;border-bottom:0;padding:5px 4px calc(5px + var(--sab));justify-content:space-between}.tb .sp{display:none}.tbtn{width:44px;height:46px}.ph:is(button){display:grid}.fmt{order:3;display:grid;grid-template-columns:repeat(7,1fr);justify-items:center;gap:2px;padding:6px 8px;border-top:1px solid var(--line);background:inherit}
 .ln[data-t=todo]{padding:8px 0 8px 40px}.ln[data-t=todo]::before{top:calc(8px + .8em - 12px);width:24px;height:24px}.ln[data-on]::after{left:11.5px;top:calc(8px + .8em - 7.5px)}.ln[data-t=ul],.ln[data-t=ol]{padding-block:5px}
-.pics{grid-template-columns:1fr}.pcard{grid-template-rows:auto}.pp-bannerLaptop,.pp-bannerPhone{margin-block:6px}.tiles{grid-template-columns:1fr}.tps{grid-template-columns:repeat(3,1fr);gap:10px}.tv b{margin:12px 9px}.seg{max-width:none}
+.pics{grid-template-columns:1fr}.pcard,.pcard:has(.bstyle){grid-template-rows:auto}.pp-bannerLaptop,.pp-bannerPhone{margin-block:6px}.tiles{grid-template-columns:1fr}.tps{grid-template-columns:repeat(3,1fr);gap:10px}.tv b{margin:12px 9px}.seg{max-width:none}
 }
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

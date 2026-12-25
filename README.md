@@ -1,8 +1,12 @@
-# Tuck 1.4.0
+# Tuck 1.4.1
 
 Notes and lists on the same page. An installable web app for one person: plain HTML, CSS and JavaScript, no build step, works offline.
 
 ## What's new
+
+**1.4.1** (25 December 2026)
+- Choose where the banner sits separately for your laptop and your phone
+- The Google script has not changed
 
 **1.4.0** (25 December 2026)
 - The banner is now the header itself, behind the page title and sync button, so it takes far less room
