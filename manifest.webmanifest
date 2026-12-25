@@ -1,0 +1,14 @@
+{
+  "name": "Tuck", "short_name": "Tuck", "description": "Notes and lists on the same page. Private to you.",
+  "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#E3EBE4", "theme_color": "#E3EBE4", "lang": "en", "categories": ["productivity"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "New note", "url": "./?new=1", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "New checklist", "url": "./?new=list", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ],
+  "share_target": { "action": "./share", "method": "POST", "enctype": "multipart/form-data", "params": { "title": "title", "text": "text", "url": "url", "files": [{ "name": "images", "accept": ["image/*"] }] } }
+}

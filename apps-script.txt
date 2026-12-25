@@ -1,0 +1,96 @@
+/**
+ * Tuck sync. Runs in your own Google account and only touches a "Tuck" folder in your Drive.
+ * Version 1. The key below is unique to you: do not share this script.
+ */
+var KEY = '__KEY__';
+var VERSION = 1;
+var FOLDER = 'Tuck';
+var KEEP = 14;
+
+function doGet() { return out({ ok: true, app: 'tuck', v: VERSION, message: 'Tuck sync is running. Copy this page address into the app.' }); }
+
+function doPost(e) {
+  try {
+    var r = JSON.parse(e.postData.contents);
+    if (r.k !== KEY) return out({ error: 'key' });
+    return out(handle(r));
+  } catch (err) { return out({ error: 'script', detail: String(err && err.message || err) }); }
+}
+
+function handle(r) {
+  var P = PropertiesService.getScriptProperties();
+  switch (r.a) {
+    case 'ping': return { ok: true, v: VERSION, rev: rev(P) };
+    case 'pull':
+      if (r.rev && r.rev === rev(P)) return { ok: true, same: true, rev: r.rev };
+      return locked(function () { var f = file('tuck-data.json'); return { ok: true, rev: f ? rev(P) : 0, data: f ? f.getBlob().getDataAsString('UTF-8') : null }; });
+    case 'push':
+      return locked(function () {
+        var f = file('tuck-data.json'), now = f ? rev(P) : 0;
+        if (r.base !== now) return { ok: true, conflict: true, rev: now };
+        backup(P, f, r.data);
+        if (f) f.setContent(r.data); else home().createFile('tuck-data.json', r.data, 'application/json');
+        P.setProperty('rev', String(now + 1));
+        return { ok: true, rev: now + 1 };
+      });
+    case 'img.list': var l = [], it = sub('images').getFiles(); while (it.hasNext()) { var x = it.next(); l.push([x.getName(), x.getDateCreated().getTime()]); } return { ok: true, list: l };
+    case 'img.get': var g = find(sub('images'), r.id); return g ? { ok: true, meta: g.getDescription(), b64: Utilities.base64Encode(g.getBlob().getBytes()) } : { ok: true, missing: true };
+    case 'img.put':
+      return locked(function () {
+        var d = sub('images'), old = find(d, r.id); if (old) old.setTrashed(true);
+        d.createFile(Utilities.newBlob(Utilities.base64Decode(r.b64), r.mime || 'application/octet-stream', r.id)).setDescription(r.meta || '');
+        return { ok: true };
+      });
+    case 'img.del': r.ids.forEach(function (id) { var f = find(sub('images'), id); if (f) f.setTrashed(true); }); return { ok: true };
+    case 'bak.list': return { ok: true, list: backups().map(function (f) { return [f.getName(), f.getSize()]; }) };
+    case 'bak.get': var b = find(sub('backups'), r.name); return b ? { ok: true, data: b.getBlob().getDataAsString('UTF-8') } : { error: 'missing' };
+    case 'bak.clear': backups().forEach(function (f) { f.setTrashed(true); }); P.deleteProperty('backupDay'); return { ok: true };
+    case 'pin.put': P.setProperty('rk_' + r.vid, r.rk); return { ok: true };
+    case 'pin.mail': return pinMail(P, r);
+    case 'pin.get': return pinGet(P, r);
+  }
+  return { error: 'action' };
+}
+
+// Forgot PIN: a one-time code goes to the owner of this Google account, and nowhere else.
+function pinMail(P, r) {
+  if (!P.getProperty('rk_' + r.vid)) return { error: 'norecovery' };
+  var last = JSON.parse(P.getProperty('pinCode') || '{}');
+  if (last.sent && Date.now() - last.sent < 60000) return { error: 'wait' };
+  var code = String(parseInt(Utilities.getUuid().replace(/-/g, '').slice(0, 12), 16) % 1000000); while (code.length < 6) code = '0' + code;
+  var to = Session.getEffectiveUser().getEmail();
+  MailApp.sendEmail(to, code + ' is your Tuck PIN reset code', 'Your Tuck PIN reset code is ' + code + '.\n\nEnter it in the app within 10 minutes to choose a new PIN.\n\nIf you did not ask for this, someone with your device or setup link tried to reset your PIN. Your locked notes are still locked.');
+  P.setProperty('pinCode', JSON.stringify({ code: code, vid: r.vid, sent: Date.now(), tries: 0 }));
+  return { ok: true, to: to.replace(/^(.).*(@.*)$/, '$1•••$2') };
+}
+function pinGet(P, r) {
+  return locked(function () {
+    var c = JSON.parse(P.getProperty('pinCode') || '{}');
+    if (!c.code || c.vid !== r.vid || Date.now() - c.sent > 600000) return { error: 'expired' };
+    if (c.code !== String(r.code)) { c.tries++; if (c.tries >= 5) c.code = ''; P.setProperty('pinCode', JSON.stringify(c)); return { error: c.code ? 'wrong' : 'expired' }; }
+    P.deleteProperty('pinCode');
+    return { ok: true, rk: P.getProperty('rk_' + r.vid) };
+  });
+}
+
+function rev(P) { return Number(P.getProperty('rev') || 0); }
+function locked(f) { var l = LockService.getScriptLock(); l.waitLock(25000); try { return f(); } finally { l.releaseLock(); } }
+function home() {
+  var P = PropertiesService.getScriptProperties(), id = P.getProperty('folder');
+  if (id) { try { var f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) { } }
+  var it = DriveApp.getRootFolder().getFoldersByName(FOLDER), h = it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER);
+  P.setProperty('folder', h.getId()); return h;
+}
+function sub(n) { var h = home(), it = h.getFoldersByName(n); return it.hasNext() ? it.next() : h.createFolder(n); }
+function find(d, n) { var it = d.getFilesByName(n); return it.hasNext() ? it.next() : null; }
+function file(n) { return find(home(), n); }
+function backups() { var a = [], it = sub('backups').getFiles(); while (it.hasNext()) a.push(it.next()); return a.sort(function (x, y) { return x.getName() < y.getName() ? 1 : -1; }); }
+function backup(P, f, data) {
+  var day = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  if (P.getProperty('backupDay') === day) return;
+  var name = 'tuck-' + day + '.json';
+  if (!find(sub('backups'), name)) sub('backups').createFile(name, f ? f.getBlob().getDataAsString('UTF-8') : data, 'application/json');
+  backups().slice(KEEP).forEach(function (x) { x.setTrashed(true); });
+  P.setProperty('backupDay', day);
+}
+function out(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }

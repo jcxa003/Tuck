@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<!-- The app can only ever talk to its own files and to Google Apps Script. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#E3EBE4">
+<meta name="description" content="Tuck: notes and lists on the same page.">
+<title>Tuck</title>
+<script src="js/boot.js"></script>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/bitter.woff" as="font" type="font/woff" crossorigin>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="backdrop" aria-hidden="true"></div>
+<nav id="side" aria-label="Main"></nav>
+<div id="pages"></div>
+<nav id="tabs" aria-label="Main"></nav>
+<div id="selbar" role="toolbar" aria-label="Selected notes" hidden></div>
+<div id="update" role="status" hidden><span>A new version is ready</span><button class="upd">Update now</button><button class="ib later" aria-label="Later">✕</button></div>
+<div id="print"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
