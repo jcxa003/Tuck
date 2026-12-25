@@ -56,9 +56,10 @@ export async function scan(files) {
   const fresh = notes.filter(n => !S.notes.has(n.id)); return { notes: fresh, again: notes.length - fresh.length, skipped, backup, source: notes.every(n => n.id[0] === 'k') ? source : '' };
 }
 export async function bring(found, folder = '', step = () => { }) {
-  const ids = []; let k = 0;
+  const ids = []; let k = 0; const byTitle = new Map([...S.notes.values()].filter(n => !n.tpl && !n.trash && n.title).map(n => [n.title.toLowerCase(), n.id])); for (const n of found) if (n.title) byTitle.set(n.title.toLowerCase(), n.id);
+  const link = h => h && h.replace(/\[\[([^\[\]|<]+)(?:\|([^\[\]<]+))?\]\]/g, (m, t, as) => { const d = document.createElement('textarea'); d.innerHTML = t; const id = byTitle.get(d.value.trim().toLowerCase()); return id ? `<a href="note:${id}">${as || t}</a>` : m; });
   for (const n of found) {
-    const lines = n.lines.slice(); while (lines.length > 1 && lines[lines.length - 1].t === 'p' && !lines[lines.length - 1].h) lines.pop();
+    const lines = n.lines.map(l => ({ ...l, h: link(l.h) })); while (lines.length > 1 && lines[lines.length - 1].t === 'p' && !lines[lines.length - 1].h) lines.pop();
     for (const p of n.pics) try { const s = await shrink(new Blob([await p.f.data()], { type: p.type })); lines.push(mk('img', '', { img: await store.addImage(s), w: 'l', ar: +(s.w / s.h).toFixed(3) })); } catch (e) { console.warn(e); }
     if (!lines.length) lines.push(mk()); delete S.deleted[n.id];
     store.create({ id: n.id, title: n.title, body: toBody(lines), tags: n.tags, color: n.color, pin: !!n.pin, arch: !!n.arch, trash: n.trash || 0, folder, created: n.created, edited: n.edited }); ids.push(n.id); step(++k);

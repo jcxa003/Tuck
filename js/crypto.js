@@ -18,7 +18,7 @@ export async function newVault(pin) {
   return { vault: v, key: await importKey(raw), rk: toB64(rk) };
 }
 async function wrap(raw, pin) { const salt = rand(16); return { salt: toB64(salt), it: ITER, p: toB64(await seal(await derive(pin, salt), raw)) }; }
-const unwrapPin = async (v, pin) => open(await derive(pin, fromB64(v.salt), v.it), fromB64(v.p));
+export const unwrapPin = async (v, pin) => open(await derive(pin, fromB64(v.salt), v.it), fromB64(v.p));
 export async function unlockVault(v, pin) { try { return await importKey(await unwrapPin(v, pin)); } catch { return null; } }
 export async function rePin(v, oldPin, pin) { const raw = await unwrapPin(v, oldPin); return { ...v, ...(await wrap(raw, pin)) }; }
 export async function recoverVault(v, rk, pin) { const raw = await open(await importKey(fromB64(rk)), fromB64(v.r)); return { vault: { ...v, ...(await wrap(raw, pin)) }, key: await importKey(raw) }; }

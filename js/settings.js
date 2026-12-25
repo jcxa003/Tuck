@@ -2,7 +2,8 @@ import * as store from './store.js';
 import { S } from './store.js';
 import * as sync from './sync.js';
 import * as lock from './lock.js';
-import { setPin, forgot } from './pin.js';
+import { setPin, setBio, forgot } from './pin.js';
+import * as bio from './bio.js';
 import { scan, bring } from './importer.js';
 import { saveBackup, exportAll, loadImages } from './exporter.js';
 import { head } from './views.js';
@@ -12,7 +13,8 @@ import { qr } from './qr.js';
 import { VERSION } from './version.js';
 import { $, $$, esc, plural, pickFiles, when, whenFull } from './util.js';
 const act = {
-  sync: () => syncSheet(), link: linkDevice, pass: passSheet, driveback: driveBackups, pin: async () => { if (lock.hasPin()) setPin(true); else if (await setPin()) { toast('PIN set. Lock a note from its menu.'); render?.(); } }, forgot: () => forgot(lock.vault().id), relock: () => { lock.relock(); toast('Locked notes are locked'); },
+  sync: () => syncSheet(), link: linkDevice, pass: passSheet, driveback: driveBackups, pin: async () => { if (lock.hasPin()) setPin(true); else if (await setPin()) { toast('PIN set. Lock a note from its menu.'); render?.(); } }, bio: async () => { if (bio.isOn()) { await bio.disable(); render?.(); return toast('Fingerprint is off. Your PIN opens locked notes.'); } if (!await bio.can()) return toast('No fingerprint, face or Windows Hello is set up on this device yet.'); if (!lock.hasPin() && !await setPin()) return; await setBio(); render?.(); },
+  forgot: () => forgot(lock.vault().id), relock: () => { lock.relock(); toast('Locked notes are locked'); },
   import: importSheet, backup: async () => { await saveBackup(); toast('Backup saved to your downloads'); }, restore: async () => { const [f] = await pickFiles('.json,application/json'); if (f) restoreFrom(await f.text()); }, all: async () => { const k = await exportAll(); if (k) toast(`${plural(k, 'locked note')} left out. Remove the lock to include them.`); },
   update: async () => { const r = await navigator.serviceWorker?.getRegistration(); if (!r) return toast('Updates work once the app is on GitHub Pages.'); await r.update(); setTimeout(() => { if (!r.waiting && !r.installing) toast('You have the latest version'); }, 800); }, privacy,
 };
@@ -23,7 +25,7 @@ export function settingsPage(p) {
   render = () => {
     const on = sync.isOn(), f = store.prefs();
     R.innerHTML = `<section><div class="sh2"><h2>Sync</h2></div><div class="ml box">${ln('sync', on ? 'cloud' : 'cloudoff', on ? 'Sync is on' : 'Set up sync', on ? 'Through your own Google Drive' : 'Your notes are only on this device. Takes about 5 minutes')}${on ? ln('link', 'phone', 'Link another device', 'Scan a code or send yourself a link') + ln('pass', 'key', 'Passphrase', 'Encrypt everything before it leaves this device') + ln('driveback', 'restore', 'Daily backups in Drive', 'The last 14 days') : ''}</div></section>
-<section><div class="sh2"><h2>Locked notes</h2></div><div class="ml box">${ln('pin', 'lock', lock.hasPin() ? 'Change PIN' : 'Set a PIN', 'One PIN for every note you lock')}${lock.hasPin() ? ln('forgot', 'key', 'Forgot PIN', 'Get a reset code in your own Gmail') : ''}</div></section>
+<section><div class="sh2"><h2>Locked notes</h2></div><div class="ml box">${ln('pin', 'lock', lock.hasPin() ? 'Change PIN' : 'Set a PIN', 'One PIN for every note you lock')}<button class="mi" role="switch" aria-checked="${bio.isOn()}" data-s="bio">${icon('finger')}<span><b>Unlock with fingerprint</b><small>Or face or Windows Hello. Set it on each device</small></span><i class="sw"></i></button>${lock.hasPin() ? ln('forgot', 'key', 'Forgot PIN', 'Get a reset code in your own Gmail') : ''}</div></section>
 <section><div class="sh2"><h2>Tick boxes</h2></div><div class="ml box">${sw('strike', 'Cross out ticked items', 'Each note can also choose for itself', f.strike)}${sw('sink', 'Move ticked items to the bottom', 'Off keeps them where they are', f.sink)}</div></section>
 <section><div class="sh2"><h2>Bring in and back up</h2></div><div class="ml box">${ln('import', 'down', 'Import notes', 'Google Keep, Samsung Notes, Notepad, Word, Markdown')}${ln('backup', 'up', 'Save a backup file', 'Everything, pictures included')}${ln('restore', 'restore', 'Restore from a backup file', 'Add what’s missing, or replace everything')}${ln('all', 'file', 'Export every note as Markdown', 'A zip that other apps can read')}</div></section>
 <section><div class="sh2"><h2>About</h2></div><div class="ml box">${ln('update', 'sync', 'Check for updates', `Tuck ${VERSION}`)}${ln('privacy', 'info', 'Where your notes are kept', 'And who can see them')}</div></section>`;

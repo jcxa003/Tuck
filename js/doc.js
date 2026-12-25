@@ -6,7 +6,7 @@ export const TYPES = ['p', 'h1', 'h2', 'h3', 'ul', 'ol', 'todo', 'quote', 'img',
 export const LISTS = ['ul', 'ol', 'todo'];
 export const mk = (t = 'p', h = '', x = {}) => ({ t, i: 0, on: false, h, ...x });
 const TAG = { B: 'b', STRONG: 'b', I: 'i', EM: 'i', U: 'u', INS: 'u', S: 's', STRIKE: 's', DEL: 's', CODE: 'code' };
-const okHref = h => /^(https?:|mailto:|tel:)/i.test(h || '') ? h : '';
+const okHref = h => /^(https?:|mailto:|tel:)|^note:[\w-]+$/i.test(h || '') ? h : '';
 const parse = html => new DOMParser().parseFromString('<!doctype html><body>' + html, 'text/html').body;
 
 export function cleanInline(node) {
@@ -80,7 +80,7 @@ export function toText(lines, { boxes = true } = {}) {
     return s;
   }).filter(s => s !== null).join('\n').replace(/\n+$/, '');
 }
-const mdInline = h => h.replace(/<a href="([^"]*)">(.*?)<\/a>/g, '[$2]($1)').replace(/<\/?b>/g, '**').replace(/<\/?i>/g, '*').replace(/<\/?s>/g, '~~').replace(/<\/?code>/g, '`').replace(/<br>/g, '  \n')
+const mdInline = h => h.replace(/<a href="note:[^"]*">(.*?)<\/a>/g, '[[$1]]').replace(/<a href="([^"]*)">(.*?)<\/a>/g, '[$2]($1)').replace(/<\/?b>/g, '**').replace(/<\/?i>/g, '*').replace(/<\/?s>/g, '~~').replace(/<\/?code>/g, '`').replace(/<br>/g, '  \n')
   .replace(/<(?!\/?u>)[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
 export function toMd(lines, imgName = () => null) {
   const n = numbers(lines), out = []; let prev = null;
@@ -103,6 +103,7 @@ export function toMd(lines, imgName = () => null) {
 }
 // HTML for other apps (Word, Docs, email). The original lines travel along in an attribute.
 export function toHtml(lines, { carry = true, imgSrc } = {}) {
+  const all = lines; lines = lines.map(l => l.h?.includes('href="note:') ? { ...l, h: l.h.replace(/<a href="note:[^"]*">(.*?)<\/a>/g, '$1') } : l); // links between notes mean nothing outside Tuck
   let out = '', open = [];
   const closeTo = d => { while (open.length > d) out += `</li></${open.pop()}>`; };
   for (const l of lines) {
@@ -120,7 +121,7 @@ export function toHtml(lines, { carry = true, imgSrc } = {}) {
     else out += `<${l.t}>${l.h || '<br>'}</${l.t}>`;
   }
   closeTo(0);
-  return carry ? `<div data-tuck="${esc(encodeURIComponent(toBody(lines)))}">${out}</div>` : out;
+  return carry ? `<div data-tuck="${esc(encodeURIComponent(toBody(all)))}">${out}</div>` : out;
 }
 
 const URL_RE = /\b(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/g;

@@ -1,2 +1,2 @@
 // Keep in step with VERSION in sw.js
-export const VERSION = '1.2.1';
+export const VERSION = '1.3.0';

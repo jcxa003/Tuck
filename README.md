@@ -1,8 +1,16 @@
-# Tuck 1.2.1
+# Tuck 1.3.0
 
 Notes and lists on the same page. An installable web app for one person: plain HTML, CSS and JavaScript, no build step, works offline.
 
 ## What's new
+
+**1.3.0** (25 December 2026)
+- Fingerprint, face or Windows Hello for locked notes. Turn it on in Settings, on each device
+- Links between notes: type `[[` and pick one. "Linked from" shows where a note is mentioned
+- Collapsible headings: tap the arrow on the right. A folded list shows how much is ticked
+- Version history for every note, in its menu. Kept on each device for 30 days
+- Update both devices, because an older version would turn note links into plain text when it edits them
+- The Google script has not changed
 
 **1.2.1** (25 December 2026)
 - Fixed: text stayed pale after switching from a dark theme to a light one (and dark the other way round)

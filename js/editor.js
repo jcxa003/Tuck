@@ -3,15 +3,15 @@
 import { pct, toW, readLine, fromBody, toBody, mk, numbers, lineText, toText, toHtml, fromHtml, fromText, LISTS, autolink } from './doc.js';
 
 export class Editor {
-  constructor(root, { onInput, onImage, onFiles, onLink, onState }) {
-    this.root = root; this.cb = { onInput, onImage, onFiles, onLink, onState };
+  constructor(root, { onInput, onImage, onFiles, onLink, onState, onKey, onFold }) {
+    this.root = root; this.cb = { onInput, onImage, onFiles, onLink, onState, onKey, onFold };
     root.contentEditable = 'true'; root.spellcheck = true; root.setAttribute('role', 'textbox'); root.setAttribute('aria-multiline', 'true'); root.setAttribute('aria-label', 'Note');
     this.hist = []; this.at = -1; this.sink = false; this.composing = false;
     const on = (t, f, o) => root.addEventListener(t, f, o);
     on('beforeinput', e => this.before(e)); on('input', e => this.after(e)); on('keydown', e => this.key(e));
     on('compositionstart', () => { this.composing = true; }); on('compositionend', () => { this.composing = false; });
     on('copy', e => this.copy(e)); on('cut', e => { if (this.copy(e)) this.edit(() => this.removeRange()); }); on('paste', e => this.paste(e));
-    on('mousedown', e => { if (this.gutter(e) || e.target.closest?.('[data-t=img],[data-t=hr]')) e.preventDefault(); });
+    on('mousedown', e => { if (this.gutter(e) || this.foldAt(e) || e.target.closest?.('[data-t=img],[data-t=hr]')) e.preventDefault(); });
     on('pointerdown', e => this.grab(e)); this.off_ = e => { if (this.pic && !e.target.closest?.('.pic')) this.pickPic(null); }; document.addEventListener('pointerdown', this.off_, true);
     on('click', e => this.click(e));
     on('dragstart', e => e.preventDefault()); on('dragover', e => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
@@ -22,8 +22,8 @@ export class Editor {
   dispose() { document.removeEventListener('pointerdown', this.off_, true); document.removeEventListener('selectionchange', this.sel); clearTimeout(this.ht); }
 
   // --- load and read
-  load(lines, keep = false) {
-    const s = keep && this.getSel(); this.root.replaceChildren(...lines.map(l => this.make(l))); this.refresh();
+  load(lines, keep = false, keys) {
+    const s = keep && this.getSel(); keys = keys || this.foldKeys(); this.root.replaceChildren(...lines.map(l => this.make(l))); this.setFolds(keys); this.refresh();
     if (s && document.activeElement === this.root) this.setSel(s);
     this.hist = [{ b: this.body(), s: s || null }]; this.at = 0;
   }
@@ -55,7 +55,36 @@ export class Editor {
     if (!r.firstChild) r.append(this.make(mk()));
     const lastT = r.lastElementChild.dataset.t; if (lastT === 'img' || lastT === 'hr') r.append(this.make(mk()));
     const ls = [...r.children], fake = ls.map(d => ({ t: d.dataset.t, i: +d.dataset.i || 0 })); numbers(fake).forEach((n, k) => { if (n) ls[k].dataset.n = n + '.'; else delete ls[k].dataset.n; });
+    this.folds();
     r.classList.toggle('blank', ls.length === 1 && ls[0].dataset.t === 'p' && !ls[0].textContent && !ls[0].querySelector('br + br'));
+  }
+
+  // --- collapsible headings. What is folded is only how this device shows the note; the text is untouched.
+  heads() { const n = {}; return [...this.root.children].filter(l => /^h\d/.test(l.dataset.t)).map(l => { const k = l.textContent.trim(); n[k] = (n[k] || 0) + 1; return [l, k + '\u0001' + n[k]]; }); }
+  foldKeys() { return this.heads().filter(([l]) => l.dataset.fold).map(x => x[1]); }
+  setFolds(keys) { const s = new Set(keys); this.heads().forEach(([l, k]) => { if (s.has(k)) l.dataset.fold = '1'; else delete l.dataset.fold; }); }
+  folds() {
+    let lv = 0, again = false; const up = []; const end = n => { while (up.length && up[up.length - 1].n >= n) { const h = up.pop(); if (h.lines) h.l.dataset.has = '1'; else { delete h.l.dataset.has; if (h.l.dataset.fold) { delete h.l.dataset.fold; again = true; } } const t = h.all ? `${h.on}/${h.all}` : h.lines === 1 ? '1 line' : `${h.lines} lines`; if (h.l.dataset.sum !== t) h.l.dataset.sum = t; } };
+    for (const l of this.root.children) {
+      const m = /^h(\d)/.exec(l.dataset.t), n = m && +m[1]; if (m) { end(n); if (lv && n <= lv) lv = 0; } else { delete l.dataset.fold; delete l.dataset.has; }
+      if (lv) l.dataset.hid = '1'; else delete l.dataset.hid;
+      const full = l.dataset.t === 'img' || l.dataset.t === 'hr' || !!l.textContent.trim(); if (full) for (const h of up) { h.lines++; if (l.dataset.t === 'todo') { h.all++; if (l.dataset.on) h.on++; } }
+      if (m) { up.push({ l, n, lines: 0, all: 0, on: 0 }); if (!lv && l.dataset.fold) lv = n; }
+    }
+    end(0); if (again) this.folds(); // a folded heading lost its last line, so nothing should stay hidden
+  }
+  foldAt(e) { const l = e.target.closest?.('.ln'); return l && l.dataset.has && e.clientX > l.getBoundingClientRect().right - 48 ? l : null; }
+  fold(l, on = !l.dataset.fold) { if (on) { l.dataset.fold = '1'; const r = this.range(); this.folds(); if (r && this.el(r.startContainer)?.dataset.hid) this.root.blur(); } else delete l.dataset.fold; this.folds(); this.cb.onFold?.(); }
+  foldAll(on) { this.root.blur(); this.heads().forEach(([l]) => { if (on && l.dataset.has) l.dataset.fold = '1'; else delete l.dataset.fold; }); this.folds(); this.cb.onFold?.(); }
+  // Open whatever is hiding a line
+  show(l) { let any = false; while (l?.dataset.hid) { let h = l; while (h && !(h.dataset.fold && !h.dataset.hid)) h = h.previousElementSibling; if (!h) break; delete h.dataset.fold; this.folds(); any = true; } if (any) this.cb.onFold?.(); return any; }
+  // A folded heading moves together with everything under it.
+  block(l) { const b = [l]; if (l.dataset.fold) for (let n = l.nextElementSibling; n?.dataset.hid; n = n.nextElementSibling) b.push(n); return b; }
+
+  // --- links to other notes: what is being typed after [[
+  linkQuery() { const r = this.range(); if (!r?.collapsed) return null; const l = this.el(r.startContainer); if (!l || l.contentEditable === 'false') return null; const x = document.createRange(); x.setStart(l, 0); x.setEnd(r.startContainer, r.startOffset); const m = /\[\[([^\[\]\n]{0,60})$/.exec(x.toString()); if (!m) return null; const k = [...this.root.children].indexOf(l), to = this.off(l, r.startContainer, r.startOffset); return { k, from: to - m[0].length, to, q: m[1], rect: r.getClientRects()[0] || l.getBoundingClientRect() }; }
+  putNoteLink(q, id, title) {
+    this.root.focus({ preventScroll: true }); this.edit(() => { const l = this.root.children[q.k], r = document.createRange(); r.setStart(...this.point([q.k, q.from])); r.setEnd(...this.point([q.k, q.to])); r.deleteContents(); const a = document.createElement('a'); a.setAttribute('href', 'note:' + id); a.textContent = title; r.insertNode(a); const n = a.nextSibling; if (n?.nodeName === 'BR' && !n.nextSibling) n.remove(); const sp = document.createTextNode(' '); if (!(a.nextSibling?.nodeType === 3 && /^\s/.test(a.nextSibling.data))) a.after(sp); const t = a.nextSibling, c = document.createRange(); c.setStart(t, 1); c.collapse(true); this.select(c); });
   }
 
   // --- selection as line + character offsets, which survives rebuilding the page
@@ -75,7 +104,7 @@ export class Editor {
   }
   setSel(s) { if (!s) return; const r = document.createRange(), a = this.point(s[0]), b = this.point(s[1]); r.setStart(...a); r.setEnd(...b); this.select(r); }
   caret(line, o = 0) { const k = [...this.root.children].indexOf(line); this.setSel([[k, o], [k, o]]); }
-  focus(end) { this.root.focus({ preventScroll: !end }); if (end) { const k = this.root.children.length - 1; this.setSel([[k, 1e6], [k, 1e6]]); } else if (this.lastSel) this.setSel(this.lastSel); }
+  focus(end) { if (end) this.show(this.root.lastElementChild); this.root.focus({ preventScroll: !end }); if (end) { const k = this.root.children.length - 1; this.setSel([[k, 1e6], [k, 1e6]]); } else if (this.lastSel) this.setSel(this.lastSel); }
   ensure() { if (!this.range()) { if (this.lastSel) { this.root.focus(); this.setSel(this.lastSel); } else this.focus(true); } }
   picked() {
     const r = this.range(); if (!r) return []; const all = [...this.root.children]; let [a, ao] = this.pos(r.startContainer, r.startOffset), [b, bo] = this.pos(r.endContainer, r.endOffset);
@@ -93,7 +122,7 @@ export class Editor {
   }
   step(d) {
     this.record(); const n = this.at + d; if (n < 0 || n >= this.hist.length) return; this.at = n; const h = this.hist[n];
-    this.root.replaceChildren(...fromBody(h.b).map(l => this.make(l))); this.refresh(); if (document.activeElement === this.root) this.setSel(h.s || [[0, 0], [0, 0]]); this.changed();
+    const keys = this.foldKeys(); this.root.replaceChildren(...fromBody(h.b).map(l => this.make(l))); this.setFolds(keys); this.refresh(); if (document.activeElement === this.root) this.setSel(h.s || [[0, 0], [0, 0]]); this.changed();
   }
   undo() { this.step(-1); } redo() { this.step(1); }
   edit(f) { this.record(); f(); this.refresh(); this.record(); this.changed(); this.reveal(); }
@@ -105,7 +134,7 @@ export class Editor {
     const t = e.inputType, r = this.range(); if (!r) return;
     const stop = () => { if (e.cancelable) { e.preventDefault(); return true; } return false; };
     if (t === 'historyUndo') { stop(); return this.undo(); } if (t === 'historyRedo') { stop(); return this.redo(); }
-    if (t === 'insertParagraph') { if (stop()) this.edit(() => this.split()); return; }
+    if (t === 'insertParagraph') { if (this.cb.onKey?.('Enter')) { stop(); return; } if (stop()) this.edit(() => this.split()); return; }
     if (t === 'insertFromDrop') { stop(); return; }
     const many = !r.collapsed && this.el(r.startContainer) !== this.el(r.endContainer) || (!r.collapsed && r.startContainer === this.root);
     if (many && /^delete/.test(t)) { if (stop()) this.edit(() => this.removeRange()); return; }
@@ -116,7 +145,7 @@ export class Editor {
     if (/^delete(Content|Word|SoftLine|HardLine)Backward$/.test(t) && o === 0) {
       const T = line.dataset.t, prev = line.previousElementSibling;
       if (T === 'p' && !(+line.dataset.i) && !prev) return stop();
-      if (!stop()) return;
+      if (!stop()) return; if (T === 'p' && !(+line.dataset.i) && prev.dataset.hid) { this.show(prev); return; }
       this.edit(() => {
         if (+line.dataset.i) return this.setIndent([line], -1);
         if (T !== 'p') { line.dataset.t = 'p'; delete line.dataset.on; return; }
@@ -124,7 +153,7 @@ export class Editor {
         this.join(prev, line);
       });
     } else if (/^delete(Content|Word)Forward$/.test(t) && o >= len) {
-      const next = line.nextElementSibling; if (!next) return stop(); if (!stop()) return;
+      const next = line.nextElementSibling; if (!next) return stop(); if (!stop()) return; if (next.dataset.hid) { this.show(next); return; }
       this.edit(() => { if (next.contentEditable === 'false') next.remove(); else this.join(line, next); });
     }
   }
@@ -147,7 +176,7 @@ export class Editor {
   split() {
     let r = this.range(); if (!r.collapsed) { this.removeRange(); r = this.range(); }
     const line = this.el(r.startContainer); if (!line || line.contentEditable === 'false') { const p = this.make(mk()); (line || this.root.lastElementChild).after(p); return this.caret(p); }
-    const T = line.dataset.t, list = LISTS.includes(T), empty = !line.textContent.trim();
+    delete line.dataset.fold; const T = line.dataset.t, list = LISTS.includes(T), empty = !line.textContent.trim();
     if (empty && list) { if (+line.dataset.i) return this.setIndent([line], -1); line.dataset.t = 'p'; delete line.dataset.on; return this.caret(line); }
     if (T === 'p' && /^(---|\*\*\*)$/.test(line.textContent.trim())) { const h = this.make(mk('hr')), p = this.make(mk()); line.replaceWith(h); h.after(p); return this.caret(p); }
     const o = this.off(line, r.startContainer, r.startOffset);
@@ -172,10 +201,12 @@ export class Editor {
     if (!fixedB) { if (!A.firstChild) A.innerHTML = '<br>'; if (ao === 0 && !A.textContent && bo === 0) { } this.join(A, B); } else { if (!A.textContent) A.innerHTML = '<br>'; this.caret(A, ao); }
   }
   key(e) {
+    if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key) && !e.isComposing && this.cb.onKey?.(e.key)) { e.preventDefault(); e.stopPropagation(); return; }
     const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     if (e.key === 'Tab') { const p = this.picked(); if (p.some(l => LISTS.includes(l.dataset.t))) { e.preventDefault(); this.edit(() => this.setIndent(p, e.shiftKey ? -1 : 1)); } return; }
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); return this.move(e.key === 'ArrowUp' ? -1 : 1); }
     if (!mod) return; const go = f => { e.preventDefault(); f(); };
+    if (e.key === '.') { let l = this.picked()[0]; while (l && !l.dataset.has) l = l.previousElementSibling; if (l) go(() => this.fold(l)); return; }
     if (k === 'z') go(() => e.shiftKey ? this.redo() : this.undo()); else if (k === 'y') go(() => this.redo());
     else if (k === 'k') go(() => this.cb.onLink()); else if (e.key === 'Enter') go(() => { const t = this.picked().filter(l => l.dataset.t === 'todo'); if (t.length) this.edit(() => this.tick(t)); });
     else if (e.shiftKey && e.code === 'Digit7') go(() => this.type('ol')); else if (e.shiftKey && e.code === 'Digit8') go(() => this.type('ul')); else if (e.shiftKey && e.code === 'Digit9') go(() => this.type('todo'));
@@ -191,7 +222,10 @@ export class Editor {
   inline(cmd) { this.ensure(); this.record(); document.execCommand('styleWithCSS', false, false); document.execCommand(cmd); this.refresh(); if (!this.range()?.collapsed) this.record(); this.changed(); }
   setIndent(p, d) { p.filter(l => LISTS.includes(l.dataset.t) || d < 0).forEach(l => { const i = Math.max(0, Math.min(6, (+l.dataset.i || 0) + d)); if (i) l.dataset.i = i; else delete l.dataset.i; }); }
   indent(d) { this.ensure(); this.edit(() => this.setIndent(this.picked(), d)); }
-  move(d) { const p = this.picked(); if (!p.length) return; const s = this.getSel(), n = d < 0 ? p[0].previousElementSibling : p[p.length - 1].nextElementSibling; if (!n) return; this.edit(() => { d < 0 ? p[p.length - 1].after(n) : p[0].before(n); this.setSel(s.map(([k, o]) => [k + d, o])); }); }
+  move(d) {
+    const p0 = this.picked(); if (!p0.length) return; const s = this.getSel(), p = [...p0.slice(0, -1), ...this.block(p0[p0.length - 1])]; let n = d < 0 ? p[0].previousElementSibling : p[p.length - 1].nextElementSibling; if (!n) return;
+    while (n.dataset.hid) n = n.previousElementSibling; const b = this.block(n); this.edit(() => { d < 0 ? p[p.length - 1].after(...b) : p[0].before(...b); this.setSel(s.map(([k, o]) => [k + d * b.length, o])); });
+  }
   linkAt() { const r = this.range(); let n = r?.startContainer; while (n && n !== this.root) { if (n.tagName === 'A') return n; n = n.parentNode; } return null; }
   setLink(a, url, text) {
     this.edit(() => {
@@ -205,9 +239,10 @@ export class Editor {
   // --- tick boxes
   gutter(e) { const l = e.target.closest?.('.ln'); if (!l || l.dataset.t !== 'todo') return null; const x = l.getBoundingClientRect().left + parseFloat(getComputedStyle(l).paddingLeft); return e.clientX < x && e.clientX > x - 44 ? l : null; }
   click(e) {
+    const fh = this.foldAt(e); if (fh) { e.preventDefault(); return this.fold(fh); }
     const g = this.gutter(e); if (g) { e.preventDefault(); return this.edit(() => this.tick([g])); }
     const im = e.target.closest?.('[data-t=img]'); if (im) { if (this.dragged) { this.dragged = false; return; } if (e.target.closest('.popt') || !e.target.closest('.pic')) return e.target.closest('.popt') ? this.cb.onImage?.(im, true) : null; return this.pickPic(im); }
-    const a = e.target.closest?.('a'); if (a) { e.preventDefault(); if (e.ctrlKey || e.metaKey) open(a.getAttribute('href'), '_blank', 'noopener'); else this.cb.onLink(a); }
+    const a = e.target.closest?.('a'); if (a) { e.preventDefault(); if ((e.ctrlKey || e.metaKey) && !a.getAttribute('href').startsWith('note:')) open(a.getAttribute('href'), '_blank', 'noopener'); else this.cb.onLink(a); }
   }
   // --- pictures: tap to select, drag a corner to resize
   pickPic(d) { this.pic?.classList.remove('on'); this.pic = d; if (d) { this.root.blur(); d.classList.add('on'); d.querySelector('.psize').textContent = pct(d.dataset.w) + '%'; } }
@@ -256,7 +291,7 @@ export class Editor {
     if (ls.length) this.edit(() => this.insert(ls));
   }
   insert(ls) {
-    this.ensure(); this.removeRange(); let line = this.el(this.range().startContainer) || this.root.lastElementChild; const T = line.dataset.t;
+    this.ensure(); this.removeRange(); let line = this.el(this.range().startContainer) || this.root.lastElementChild; delete line.dataset.fold; const T = line.dataset.t;
     while (ls.length > 1 && ls[ls.length - 1].t === 'p' && !ls[ls.length - 1].h) ls.pop();
     // Plain lines dropped into a list become items of that list.
     if (LISTS.includes(T) && ls.every(l => l.t === 'p')) { ls = ls.filter(l => l.h); if (ls.length > 1 || !line.textContent) ls = ls.map(l => ({ ...l, t: T, i: +line.dataset.i || 0 })); }
@@ -281,5 +316,5 @@ export class Editor {
     while ((n = w.nextNode())) { const s = n.data.toLowerCase(); for (const t of list) { let i = -1; while ((i = s.indexOf(t, i + 1)) >= 0) { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + t.length); this.hits.push(r); } } }
     this.hits.sort((a, b) => a.compareBoundaryPoints(0, b)); if (this.hits.length) CSS.highlights.set('find', new Highlight(...this.hits)); return this.hits.length;
   }
-  showHit(k) { const r = this.hits?.[k]; if (!r) return; CSS.highlights.set('find-on', new Highlight(r)); (r.startContainer.parentElement).scrollIntoView({ block: 'center' }); }
+  showHit(k) { const r = this.hits?.[k]; if (!r) return; this.show(this.el(r.startContainer)); CSS.highlights.set('find-on', new Highlight(r)); (r.startContainer.parentElement).scrollIntoView({ block: 'center' }); }
 }

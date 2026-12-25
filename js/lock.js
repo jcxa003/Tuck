@@ -5,6 +5,7 @@ import { newVault, unlockVault, rePin, recoverVault, sealText, openText, seal, o
 import { fromBody, toBody, images } from './doc.js';
 import { bytes } from './util.js';
 import { dropUrl } from './img.js';
+import { forget } from './history.js';
 const keys = new Map(); let seen = Date.now(), onRelock = () => { };
 export const setRelock = f => { onRelock = f; };
 export const vault = id => id ? S.misc.get('v:' + id) : store.vaults()[0];
@@ -18,6 +19,7 @@ let hideT; document.addEventListener('visibilitychange', () => { clearTimeout(hi
 let relockAt = 0;
 for (const e of ['pointerdown', 'keydown']) addEventListener(e, touch, { passive: true, capture: true });
 
+export function accept(id, key) { keys.set(id, key); store.setLocal({ pinTry: null }); touch(); }
 export async function setupPin(pin) { const { vault: v, key, rk } = await newVault(pin); await store.setMisc('v:' + v.id, v); keys.set(v.id, key); const p = (await store.get('kv', 'rk')) || {}; p[v.id] = rk; await store.put('kv', p, 'rk'); touch(); return v; }
 export async function unlock(pin, id) {
   const t = S.local.pinTry || { n: 0, until: 0 }; if (Date.now() < t.until) return { wait: Math.ceil((t.until - Date.now()) / 1000) };
@@ -41,6 +43,7 @@ export async function lockNote(id) {
   const n = S.notes.get(id), v = vault().id, k = keys.get(v);
   const { body, old } = await swapImages(n.body, async r => ({ blob: new Blob([await seal(k, await bytes(r.blob))]), mime: r.blob.type, locked: v }));
   await store.setContent(id, { title: n.title || store.info(n).first.slice(0, 60), lock: true, body: '', enc: { v, d: await sealText(k, JSON.stringify({ body })) }, imgs: images(fromBody(body)) }, { touch: false });
+  await forget(id); // earlier versions were readable text
   store.forgetBaseBody(id); await dropOld(old);
 }
 export async function unlockNote(id) {

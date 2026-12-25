@@ -1,5 +1,6 @@
 // All data lives in IndexedDB on this device. Every change is stamped so two devices can be merged.
 import { uid, canon, isoDay } from './util.js';
+import { remember, started, pictures, tidy } from './history.js';
 import { fromBody, toBody, plain, images, todoCount, merge3, mk, isBlank } from './doc.js';
 
 export const S = { notes: new Map(), misc: new Map(), deleted: {}, local: {}, base: new Map() };
@@ -71,11 +72,16 @@ export const titleOf = n => n.title.trim() || (n.lock ? 'Locked note' : info(n).
 function save(n, src = 'local') { S.notes.set(n.id, n); dirty(); emit([n.id], src); return put('notes', n); }
 export function create(p = {}) {
   const t = stamp(); const n = norm({ id: uid(), created: t, edited: t, cm: t, mm: t, ...p, body: p.body ?? toBody([mk()]) });
-  n.imgs = p.imgs || images(fromBody(n.body)); save(n); return n;
+  n.imgs = p.imgs || images(fromBody(n.body)); started(n.id); save(n); return n;
 }
 export function setContent(id, p, { touch = true } = {}) {
-  const n = S.notes.get(id); if (!n) return; const t = stamp();
+  const n = S.notes.get(id); if (!n) return; const t = stamp(); if (touch) remember(n);
   const x = { ...n, ...p, cm: t, edited: touch ? t : n.edited }; if (!x.lock) x.imgs = images(fromBody(x.body)); return save(x);
+}
+// When a note is renamed, links to it in other notes take the new title.
+export function relink(id) {
+  const n = S.notes.get(id); if (!n) return; const t = titleOf(n).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])), re = new RegExp(`(<a href="note:${id}">).*?(</a>)`, 'g');
+  for (const m of [...S.notes.values()]) if (!m.lock && m.id !== id && m.body.includes(`"note:${id}"`)) { const body = m.body.replace(re, (_, a, b) => a + t + b); if (body !== m.body) setContent(m.id, { body }, { touch: false }); }
 }
 export function setMeta(ids, p) {
   ids = [].concat(ids); const before = ids.map(i => S.notes.get(i)).filter(Boolean);
@@ -83,7 +89,7 @@ export function setMeta(ids, p) {
   rows.forEach(n => { S.notes.set(n.id, n); put('notes', n); }); dirty(); emit(ids);
   return () => setMeta(ids, n => { const o = before.find(b => b.id === n.id); return o ? pick(o, META) : {}; });
 }
-export function restoreNotes(rows) { rows.forEach(r => { const t = stamp(); delete S.deleted[r.id]; const n = { ...r, cm: t, mm: t }; S.notes.set(n.id, n); put('notes', n); }); saveDeleted(); dirty(); emit(rows.map(r => r.id)); }
+export function restoreNotes(rows) { rows.forEach(r => { const t = stamp(), was = S.notes.get(r.id); if (was && (was.body !== r.body || was.title !== r.title)) remember(was, true); delete S.deleted[r.id]; const n = { ...r, cm: t, mm: t }; S.notes.set(n.id, n); put('notes', n); }); saveDeleted(); dirty(); emit(rows.map(r => r.id)); }
 export function destroy(ids) {
   ids = [].concat(ids); const rows = ids.map(i => S.notes.get(i)).filter(Boolean);
   ids.forEach(i => { S.notes.delete(i); S.deleted[i] = stamp(); del('notes', i); del('base', i); S.base.delete(i); }); saveDeleted(); dirty(); emit(ids);
@@ -112,7 +118,7 @@ export function tags() { const m = new Map(); for (const n of S.notes.values()) 
 // --- images
 export async function addImage(rec) { const r = { id: 'i' + uid(), up: false, t: Date.now(), ...rec }; await put('images', r); return r.id; }
 export const usedImages = () => { const s = new Set(); for (const n of S.notes.values()) { n.imgs.forEach(i => s.add(i)); if (n.pp) { s.add(n.pp.img); s.add(n.pp.src); } } const l = look(); for (const k of ['bannerLaptop', 'bannerPhone', 'bgLaptop', 'bgPhone']) if (l[k]) { s.add(l[k].img); s.add(l[k].src); } s.delete(undefined); return s; };
-export async function gcImages() { const used = usedImages(); for (const r of await req(store('images').getAll())) if (!used.has(r.id) && Date.now() - (r.t || 0) > 7 * 864e5) await del('images', r.id); }
+export async function gcImages() { await tidy(id => S.notes.has(id)).catch(() => { }); const used = usedImages(); for (const i of await pictures().catch(() => [])) used.add(i); for (const r of await req(store('images').getAll())) if (!used.has(r.id) && Date.now() - (r.t || 0) > 7 * 864e5) await del('images', r.id); }
 export const allImages = () => req(store('images').getAll());
 
 // --- snapshot and merge
@@ -147,7 +153,7 @@ export function merge(remote) {
       out = { ...pick(l, ['id', 'created']), ...rest(r.mm > l.mm ? r : l), ...pick(con, CONTENT), ...meta, created: Math.min(l.created, r.created) };
     }
     if ((S.deleted[id] || 0) >= Math.max(out.cm, out.mm)) { if (l) { S.notes.delete(id); del('notes', id); del('base', id); S.base.delete(id); changed.push(id); } continue; }
-    if (!l || canon(l) !== canon(out)) { S.notes.set(id, out); put('notes', out); changed.push(id); }
+    if (!l || canon(l) !== canon(out)) { if (l && l.cm !== out.cm && !(out.lock && !l.lock)) remember(l); S.notes.set(id, out); put('notes', out); changed.push(id); }
   }
   for (const c of copies) { S.notes.set(c.id, c); put('notes', c); changed.push(c.id); }
   let mc = false; for (const [k, v] of Object.entries(remote.misc || {})) { const l = S.misc.get(k); if (!l || (v.m || 0) > (l.m || 0)) { S.misc.set(k, v); mc = true; changed.push(k); } }

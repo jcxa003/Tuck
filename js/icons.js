@@ -28,6 +28,7 @@ const P = {
   template: '<path d="M4 4h16v5H4zM4 12h7v8H4zM14 12h6v8h-6z"/>', file: '<path d="M6 3h8l4 4v14H6zM14 3v4h4"/>', phone: '<rect x="7" y="2.500" width="10" height="19" rx="2"/><path d="M11 18.500h2"/>',
   laptop: '<path d="M5 5h14v10H5zM2 19h20"/>', info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.800" r=".7"/>', key: '<circle cx="8" cy="15" r="4.500"/><path d="M11.300 11.700L20 3M16 7l3 3"/>',
   sync: '<path d="M20 11a8 8 0 0 0-14.500-3.500L3.500 10M4 13a8 8 0 0 0 14.500 3.500L20.500 14M3.500 4.500V10H9M20.500 19.500V14H15"/>', restore: '<path d="M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4.500l3 2"/>',
+  note: '<path d="M8 4H4v16h4M16 4h4v16h-4M9 9.5h6M9 14.5h4"/>', fold: '<path d="M4 5h16M4 19h16M8.5 10.5l3.5 3.5 3.5-3.5"/>', finger: '<path d="M5 9.500a7.500 7.500 0 0 1 14 0M4.500 14c.4-1 .5-2 .5-3M8 19c1-2 1.500-4.500 1.500-7a2.500 2.500 0 0 1 5 0c0 3-.4 5.500-1.300 8M12 12c0 3.500-.6 6-1.800 8.500M17.300 11c.3 3-.1 6-.9 8.500M8 6.200A7 7 0 0 0 7 14"/>',
   chev: '<path d="M9 5l7 7-7 7"/>', caret: '<path d="M7 10l5 5 5-5"/>', print: '<path d="M7 8V3h10v5M7 17H4V8h16v9h-3M7 14h10v7H7z"/>', edit: '<path d="M4 20l1-4.500L16.500 4l3.500 3.500L8.500 19z"/>', select: '<circle cx="12" cy="12" r="9"/><path d="M8 12.500l3 3 5-6"/>',
 };
 export const icon = n => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${(P[n] || '').replace(/(\d)\.(\d)00/g, '$1.$2')}</svg>`;
