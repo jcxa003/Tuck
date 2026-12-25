@@ -1,8 +1,13 @@
-# Tuck 1.3.0
+# Tuck 1.4.0
 
 Notes and lists on the same page. An installable web app for one person: plain HTML, CSS and JavaScript, no build step, works offline.
 
 ## What's new
+
+**1.4.0** (25 December 2026)
+- The banner is now the header itself, behind the page title and sync button, so it takes far less room
+- Prefer the old strip? Look, then Banner, then "Above the page"
+- The Google script has not changed
 
 **1.3.0** (25 December 2026)
 - Fingerprint, face or Windows Hello for locked notes. Turn it on in Settings, on each device

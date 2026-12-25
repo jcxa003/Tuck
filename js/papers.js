@@ -32,12 +32,12 @@ export const cls = p => p ? `papered pk-${p.kind}${p.kind === 'scene' || p.kind 
 // The picture itself has to be fetched from storage, so it is slotted in after the colours.
 export const fill = (el, p, thumb) => p?.kind === 'photo' && url(p.img, thumb).then(u => { if (u) el.style.setProperty('--scene', `url('${u}')`); });
 // Decide the text colour for a picture, and how much to fade it so writing stays readable.
-export function suit(px, set) {
+export function suit(px, set, need = 5, stray = .01) {
   const at = f => { const o = []; for (let i = 0; i < px.length; i += 4) o.push(f(px[i], px[i + 1], px[i + 2])); return o; }, h = (r, g, b) => '#' + [r, g, b].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
   const n = px.length / 4, sum = [0, 0, 0]; for (let i = 0; i < px.length; i++) if (i % 4 < 3) sum[i % 4] += px[i]; const avg = h(...sum.map(v => v / n)), dark = lum(avg) < .24, ink = dark ? '#F4F6F8' : '#16191D', bg = mix(avg, dark ? '#0B0E12' : '#FFFFFF', .72), all = at(h);
   // Busy pictures get more fade, because small bright spots tangle with letters.
   const L = all.map(lum), m = L.reduce((a, v) => a + v, 0) / n, busy = Math.sqrt(L.reduce((a, v) => a + (v - m) ** 2, 0) / n);
-  let fade = set; if (fade === undefined) for (fade = Math.min(60, 25 + 5 * Math.round(busy * 40)); fade < 90; fade += 5) { const c = all.map(x => contrast(mix(x, bg, fade / 100), ink)).sort((a, b) => a - b); if (c[Math.floor(c.length * .01)] >= 5) break; }
+  let fade = set; if (fade === undefined) for (fade = Math.min(60, 25 + 5 * Math.round(busy * 40)); fade < 90; fade += 5) { const c = all.map(x => contrast(mix(x, bg, fade / 100), ink)).sort((a, b) => a - b); if (c[Math.floor(c.length * stray)] >= need) break; }
   return { bg, ink, fade };
 }
 const memo = new Map();

@@ -1,5 +1,6 @@
 import * as store from './store.js';
-import { url } from './img.js';
+import { url, blobOf } from './img.js';
+import { suit } from './papers.js';
 import { $, contrast, mix, lum, isPhone, esc } from './util.js';
 export const THEMES = [
   { id: 'blotter', name: 'Blotter', bg: '#E3EBE4', card: '#FBFCF9', ink: '#16261F', accent: '#1F5A45', fold: '#EDB02E' },
@@ -26,14 +27,22 @@ export function vars(t) {
 }
 // Which picture a device shows. Kind is 'banner' or 'bg'.
 export const picOf = (kind, phone, l = store.look()) => l[kind + (phone && !l[kind === 'bg' ? 'sameBg' : 'sameBanner'] ? 'Phone' : 'Laptop')];
+// Text colour for a title sitting on the banner, judged from the side of the picture the title covers
+const tones = new Map();
+async function tone(id) {
+  if (tones.has(id)) return tones.get(id); const b = await blobOf(id); if (!b) return null; const bm = await createImageBitmap(b), c = document.createElement('canvas'); c.width = 100; c.height = 24;
+  const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(bm, 0, 0, bm.width * .6, bm.height, 0, 0, 100, 24); bm.close(); const t = suit(x.getImageData(0, 0, 100, 24).data, undefined, 4.5, .03); tones.set(id, t); return t;
+}
 let run = 0;
 export async function apply() {
   const l = store.look(), dark = isDark(), t = get(dark), r = document.documentElement, me = ++run; for (const [k, v] of Object.entries(vars(t))) r.style.setProperty('--' + k, v);
   r.style.background = r.style.color = ''; // let go of the colours boot.js painted for the first moment
   r.style.colorScheme = dark ? 'dark' : 'light'; r.dataset.dark = dark ? 1 : 0; r.style.setProperty('--note-size', ({ s: 15, m: 16, l: 18.5 }[l.size] || 16) + 'px'); r.style.setProperty('--fade', (l.fade ?? 45) + '%');
   $('meta[name=theme-color]').content = t.bg; try { localStorage.setItem('tuck-boot', JSON.stringify({ bg: t.bg, ink: t.ink })); } catch { /* only a nicety */ }
+  const B = picOf('banner', isPhone(), l), inside = l.bannerStyle !== 'top'; r.classList.toggle('has-banner', !!B); r.classList.toggle('banner-in', !!B && inside); // before anything loads, so the header never changes height
   const b = picOf('bg', isPhone(), l), u = b ? await url(b.img) : null; if (me !== run) return; const d = $('#backdrop'); d.style.backgroundImage = u ? `url("${u}")` : ''; r.classList.toggle('has-bg', !!u);
-  const B = picOf('banner', isPhone(), l), bn = B ? await url(B.img) : null; if (me !== run) return; r.classList.toggle('has-banner', !!B); for (const e of document.querySelectorAll('.banner')) e.style.backgroundImage = bn ? `url("${bn}")` : '';
+  const bn = B ? await url(B.img) : null, tn = B && inside ? await tone(B.img).catch(() => null) : null; if (me !== run) return;
+  r.style.setProperty('--bn', bn ? `url('${bn}')` : 'none'); r.style.setProperty('--bn-ink', tn?.ink || t.ink); r.style.setProperty('--bn-bg', tn?.bg || t.bg); r.style.setProperty('--bn-fade', (tn?.fade ?? 80) + '%'); for (const e of document.querySelectorAll('.banner')) e.style.backgroundImage = bn ? `url("${bn}")` : '';
 }
 mq.addEventListener('change', apply); matchMedia('(max-width: 859px)').addEventListener('change', apply); addEventListener('tuck-image', apply);
 export const swatch = (t, on, idle) => `<button class="tp${idle ? ' idle' : ''}" role="radio" aria-checked="${!!on}" data-theme="${esc(t.id)}" data-dark="${t.dark ? 1 : 0}"><span class="tv" style="background:${t.bg}"><i style="background:${t.dark ? mix(t.bg, t.card, .55) : t.accent}"></i><b style="background:${t.card};color:${t.ink}">Aa<u style="background:${t.fold}"></u></b></span><em>${esc(t.name)}</em></button>`;

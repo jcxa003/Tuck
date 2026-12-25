@@ -174,6 +174,13 @@ details{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;paddin
 .vday{font:600 14.5px var(--text);padding:12px 11px 4px;color:var(--muted)}.vnote{padding:8px 11px}.ver .sheet{width:min(720px,100%)}.vt2{font-size:22px!important;margin-bottom:8px}.ro .chg{background:color-mix(in srgb,var(--fold) 26%,transparent);border-radius:5px}.ro .ln[data-t=todo]::before{cursor:default}.key{flex:1;align-self:center;font-size:13.5px;color:var(--muted);min-width:120px}
 .fp{width:100%;min-height:54px}
 
+/* banner as the header itself: picture behind the title and sync button */
+.bstyle{margin-top:10px}.banner-in .banner{display:none!important}
+.banner-in header.ph{height:116px;margin:0 -32px 18px;padding:0 32px 14px;align-items:flex-end;color:var(--bn-ink);border-radius:0 0 14px 14px;--f1:color-mix(in srgb,var(--bn-bg) var(--bn-fade),transparent);background:linear-gradient(to right,var(--f1) 0 34%,color-mix(in srgb,var(--bn-bg) 8%,transparent) 72%),var(--bn,none) center/cover no-repeat var(--soft)}
+.banner-in header.ph h1{line-height:42px;font-size:30px}.banner-in header.ph>:is(.ib,.sync:not(.s-off,.s-error,.s-pass)){color:var(--ink);background:color-mix(in srgb,var(--card) 90%,transparent)}.banner-in header.ph>.ib{width:42px;height:42px;border-radius:21px}.banner-in header.ph>.ib:first-child{margin-left:0;margin-right:4px}
+.banner-in #selbar{height:116px;align-items:flex-end;padding-bottom:12px}.banner-in #selbar span{line-height:44px}
+@media(max-width:859px){.banner-in header.ph{height:92px;margin:0 -14px 12px;padding:0 14px 10px;border-radius:0;background:linear-gradient(to right,var(--f1) 0 56%,color-mix(in srgb,var(--bn-bg) 12%,transparent)),var(--bn,none) center/cover no-repeat var(--soft)}.banner-in header.ph h1{font-size:27px;line-height:40px}.banner-in header.ph>.ib{width:40px;height:40px}.banner-in #selbar{height:92px;padding-bottom:8px}}
+
 #print{display:none}
 @media print{@page{margin:18mm}html,body{background:#fff!important;color:#000!important}body>*:not(#print){display:none!important}#print{display:block;font:11.5pt/1.5 var(--text);color:#000}#print h1{font-size:20pt}#print .pd{color:#555;margin:2pt 0 14pt}#print h2{font-size:15pt;margin:12pt 0 4pt}#print h3{font-size:12.5pt;margin:10pt 0 3pt}#print p{margin:0 0 4pt}#print img{border-radius:4pt;max-width:100%;break-inside:avoid}#print a{color:#000}#print blockquote{margin:6pt 0;padding-left:10pt;border-left:2pt solid #999}}
 
