@@ -1,8 +1,15 @@
-# Tuck 1.0.1
+# Tuck 1.1.0
 
 Notes and lists on the same page. An installable web app for one person: plain HTML, CSS and JavaScript, no build step, works offline.
 
 ## What's new
+
+**1.1.0** (25 December 2026)
+- Paper for each note: lined, grid, dotted, legal pad, blackboard, blueprint and six scenes. Text switches between dark and light to suit, and sits on the lines
+- Open it with the palette button in a note, from a note's menu, or for several selected notes at once
+- Templates remember their paper
+- Update both devices before using it, so an older copy doesn't drop the paper you chose
+- The Google script has not changed
 
 **1.0.1** (25 December 2026)
 - The app is now called Tuck (it was Dogear). Nothing else has changed.

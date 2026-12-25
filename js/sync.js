@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import { S } from './store.js';
 import { derive, rand, sealText, openText, seal, open } from './crypto.js';
-import { toB64, fromB64, bytes, debounce } from './util.js';
+import { toB64, fromB64, bytes, debounce, canon } from './util.js';
 import { dropUrl } from './img.js';
 
 export const status = { s: 'off', msg: '', at: 0 };
@@ -84,7 +84,7 @@ async function round() {
         const { snap, plain } = await decode(r.data); if (snap.app !== 'tuck') throw new SyncError('x', 'The file in Drive is not a Tuck file, so nothing was changed.');
         const pw = plain && await pass(); if (pw && !pw.fresh) await store.del('kv', 'pass'); // passphrase was turned off on the other device
         for (let i = 0; typing() && i < 20; i++) await new Promise(f => setTimeout(f, 500));
-        await flush(); const m = store.merge(snap); same = JSON.stringify(store.snapshot()) === JSON.stringify(snap);
+        await flush(); const m = store.merge(snap); same = canon(store.snapshot()) === canon(snap);
         await store.setBase(same ? store.snapshot() : { notes: snap.notes.map(store.norm) }); if (m.copies) notify(m.copies);
       }
       await setCfg({ rev: r.rev }); if (!same) await store.setLocal({ dirty: true });

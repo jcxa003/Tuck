@@ -11,6 +11,7 @@ import { shrink, url, blobOf } from './img.js';
 import { openCrop } from './imgedit.js';
 import { exportNote } from './exporter.js';
 import { HUES } from './look.js';
+import { PAPERS, paper, cls, style } from './papers.js';
 import { $, $$, el, esc, whenFull, today, pickFiles, plural, isPhone } from './util.js';
 let cur = null, onClosed = () => { }, last = 0; export const setClosed = f => { onClosed = f; };
 export const isEditing = () => !!cur;
@@ -23,11 +24,11 @@ function setM(p) { if (cur.id) { const u = store.setMeta(cur.id, p); paint(); re
 
 export async function openNote(id, o = {}) { const n = S.notes.get(id); if (!n || cur) return; if (n.lock && !await askPin(n.enc.v)) return; let body; try { body = await lock.readBody(n); } catch { return toast('This locked note could not be opened.'); } if (cur) return; show({ id, title: n.title, body, ...o }); }
 export function newNote(p = {}, lines, o = {}) { if (cur) return; show({ id: null, draft: { folder: '', tags: [], color: '', icon: '', pin: false, sink: null, strike: null, imgs: [], ...p }, title: p.title || '', body: toBody(lines || [mk()]), fresh: true, ...o }); }
-export function fromTemplate(id, p = {}) { const t = S.notes.get(id); if (t) newNote({ icon: t.icon, color: t.color, tags: t.tags, sink: t.sink, strike: t.strike, title: t.title.replace(/\{date\}/g, today()), ...p }, fromBody(t.body), { fromTpl: true }); }
+export function fromTemplate(id, p = {}) { const t = S.notes.get(id); if (t) newNote({ icon: t.icon, color: t.color, paper: t.paper, tags: t.tags, sink: t.sink, strike: t.strike, title: t.title.replace(/\{date\}/g, today()), ...p }, fromBody(t.body), { fromTpl: true }); }
 
 function show(o) {
   const w = el(`<div class="edwrap ${S.local.wide ? 'wide' : ''}"><div class="scrim"></div><section class="ed" role="dialog" aria-modal="true" aria-label="Note">
-<header class="eh"><button class="ib" data-act="close" aria-label="Close note">${icon('back')}</button><span class="saved" aria-live="polite"></span><button class="ib wdo" data-act="wide" aria-label="Wider or narrower" title="Wider or narrower">${icon('wide')}</button><button class="ib" data-act="color" aria-label="Colour" title="Colour">${icon('look')}</button><button class="ib" data-act="pin" aria-label="Pin" title="Pin" aria-pressed="false">${icon('pin')}</button><button class="ib" data-act="more" aria-label="More" title="More">${icon('more')}</button>
+<header class="eh"><button class="ib" data-act="close" aria-label="Close note">${icon('back')}</button><span class="saved" aria-live="polite"></span><button class="ib wdo" data-act="wide" aria-label="Wider or narrower" title="Wider or narrower">${icon('wide')}</button><button class="ib" data-act="color" aria-label="Paper and colour" title="Paper and colour">${icon('look')}</button><button class="ib" data-act="pin" aria-label="Pin" title="Pin" aria-pressed="false">${icon('pin')}</button><button class="ib" data-act="more" aria-label="More" title="More">${icon('more')}</button>
 <div class="findbar" hidden><input class="in" type="search" aria-label="Find in this note" placeholder="Find in this note"><span class="fc"></span><button class="ib" data-act="fprev" aria-label="Previous">${icon('arrowup')}</button><button class="ib" data-act="fnext" aria-label="Next">${icon('arrowdown')}</button><button class="ib" data-act="fclose" aria-label="Close find">${icon('x')}</button></div></header>
 <div class="es"><div class="ei"><div class="et"><button class="em" data-act="icon" aria-label="Emoji for this note" title="Emoji"></button><textarea class="ti" rows="1" placeholder="Title" aria-label="Title" maxlength="300"></textarea></div>
 <div class="mr"><button class="chip" data-act="folder"></button><button class="chip" data-act="tags"></button><button class="chip prog" data-act="lists" aria-label="List options"></button></div>
@@ -42,6 +43,7 @@ function show(o) {
   w.addEventListener('pointerdown', e => { if (e.target.closest('.tb,.fmt')) e.preventDefault(); }); w.addEventListener('mousedown', e => { if (e.target.closest('.tb,.fmt')) e.preventDefault(); });
   w.addEventListener('click', click); $('.scrim', w).onclick = close; $('.es', w).addEventListener('click', e => { if (e.target.matches('.es,.ei,.foot')) me.ed.focus(true); });
   const f = $('.findbar input', w); f.oninput = () => { cur.hit = 0; hits(); }; f.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); act[e.shiftKey ? 'fprev' : 'fnext'](); } };
+  me.ro = new ResizeObserver(() => { if (cur === me) rule(); }); me.ro.observe(root); me.ro.observe(ti);
   paint(); grow(); bar(me.ed.state());
   if (o.query) { openFind(o.query); } else if (o.fresh && !o.fromTpl) { me.ed.root.focus({ preventScroll: true }); me.ed.setSel([[0, 1e6], [0, 1e6]]); } else if (!isPhone()) $('.ed', w).focus?.({ preventScroll: true });
   document.fonts?.ready.then(grow);
@@ -49,11 +51,13 @@ function show(o) {
 const lines = () => cur.ed.lines();
 function paint() {
   const n = note(); if (!n) return; const w = cur.w, p = store.prefs(), strike = n.strike ?? p.strike; cur.ed.sink = n.sink ?? p.sink; $('.body', w).classList.toggle('strike', strike);
-  $('.ed', w).style.setProperty('--hue', HUES[n.color] || 'transparent'); $('.ed', w).classList.toggle('hued', !!n.color); $('[data-act=pin]', w).setAttribute('aria-pressed', n.pin); $('.em', w).innerHTML = n.icon ? esc(n.icon) : icon('smile'); $('.em', w).classList.toggle('none', !n.icon);
+  const pp = paper(n.paper); $('.ed', w).className = `ed ${n.color ? 'hued' : ''} ${cls(pp)}`; $('.ed', w).style.cssText = `--hue:${HUES[n.color] || 'transparent'};${pp ? style(pp) : ''}`; rule(); $('[data-act=pin]', w).setAttribute('aria-pressed', n.pin); $('.em', w).innerHTML = n.icon ? esc(n.icon) : icon('smile'); $('.em', w).classList.toggle('none', !n.icon);
   const f = store.folder(n.folder); $('[data-act=folder]', w).innerHTML = icon('folder') + `<span>${esc(n.tpl ? 'Template' : f ? f.name : 'No folder')}</span>`; $('[data-act=folder]', w).disabled = !!n.tpl;
   $('[data-act=tags]', w).innerHTML = icon('tag') + `<span>${n.tags.length ? esc(n.tags.join(', ')) : 'Add tags'}</span>`;
   $('.foot', w).textContent = cur.id ? `Edited ${whenFull(n.edited)}` : ''; status(cur.id ? (n.lock ? 'Saved and locked' : 'Saved') : ''); progress();
 }
+// Keep every line of writing sitting on a printed line, whatever the title or pictures measure.
+function rule() { if (!cur) return; const b = $('.body', cur.w), on = $('.ed', cur.w).classList.contains('ruled'), P = parseFloat(getComputedStyle(b).lineHeight); $('.ei', cur.w).style.setProperty('--py', b.offsetTop + 'px'); for (const d of $$('.body>[data-t=img]', cur.w)) { const h = d.getBoundingClientRect().height, m = on ? (Math.ceil(h / P - .01) * P - h).toFixed(1) + 'px' : ''; if (d.style.marginBottom !== m) d.style.marginBottom = m; } }
 const status = s => { $('.saved', cur.w).textContent = s; };
 function progress() { const c = todoCount(lines()), b = $('.prog', cur.w); b.innerHTML = icon('todo') + `<span>${c.n ? `${c.on}/${c.n}` : 'List'}</span>`; b.setAttribute('aria-label', c.n ? `List options, ${c.on} of ${c.n} ticked` : 'List options'); const st = $('.starter', cur.w), blank = !cur.id && !cur.fromTpl && !cur.ti.value && isBlank(lines()) && lines().length === 1 && lines()[0].t === 'p'; if (blank && !st.firstChild) st.innerHTML = '<p>Or start from a template</p>' + [...S.notes.values()].filter(n => n.tpl && !n.trash).slice(0, 8).map(t => `<button class="chip" data-tpl="${esc(t.id)}">${esc(t.icon || '📄')} <span>${esc(t.title.replace(/[,\s]*\{date\}/, ''))}</span></button>`).join(''); st.hidden = !blank; }
 function bar(s) { if (!cur) return; cur.st = s; for (const b of $$('.tb [data-act],.fmt [data-act]', cur.w)) { const a = b.dataset.act; if (a === 'undo' || a === 'redo') b.disabled = !s[a]; else if (['todo', 'ul', 'ol', 'h1', 'h2', 'h3', 'quote'].includes(a)) b.setAttribute('aria-pressed', s.t === a); else if (['bold', 'italic', 'underline', 'strike', 'link'].includes(a)) b.setAttribute('aria-pressed', !!s[a]); } }
@@ -72,7 +76,7 @@ function save(c, title, body) {
 }
 function finish(c) {
   clearTimeout(qt); const title = c.ti.value.trim(), body = c.ed.body(); const p = save(c, title, body); if (CSS.highlights) { CSS.highlights.delete('find'); CSS.highlights.delete('find-on'); }
-  c.ed.dispose(); c.w.remove(); cur = null;
+  c.ro.disconnect(); c.ed.dispose(); c.w.remove(); cur = null;
   if (c.id && !title && isBlank(fromBody(body)) && S.notes.has(c.id) && !S.notes.get(c.id).tpl) { store.destroy(c.id); toast('Empty note removed'); }
   p.finally(() => onClosed()); onClosed();
 }
@@ -94,7 +98,7 @@ const act = {
   wide() { store.setLocal({ wide: !S.local.wide }); cur.w.classList.toggle('wide', S.local.wide); cur.grow(); },
   async image() { const f = await pickFiles('image/*', true); if (f.length) addImages(f); },
   pin() { const on = !note().pin; setM({ pin: on }); toast(on ? 'Pinned to the top' : 'Unpinned'); },
-  color: () => styleSheet(note(), p => setM(p)), icon: () => styleSheet(note(), p => setM(p)), folder: () => folderSheet(note().folder, f => setM({ folder: f })), tags: () => tagSheet(note().tags, t => setM({ tags: t })), lists: listSheet, more: moreSheet,
+  color: () => styleSheet(note(), p => setM(p)), icon: () => styleSheet(note(), p => setM(p), 'emoji'), folder: () => folderSheet(note().folder, f => setM({ folder: f })), tags: () => tagSheet(note().tags, t => setM({ tags: t })), lists: listSheet, more: moreSheet,
   fnext: () => jump(1), fprev: () => jump(-1), fclose() { $('.findbar', cur.w).hidden = true; cur.ed.find(''); },
 };
 export function shortcut(e) { if (cur && e.key === 'Escape' && nav.top() === cur.entry) { if (!$('.findbar', cur.w).hidden) act.fclose(); else close(); return true; } if (cur && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && nav.top() === cur.entry) { e.preventDefault(); openFind(); return true; } return !!cur && nav.top() === cur.entry; }
@@ -143,7 +147,7 @@ async function moreSheet() {
     saved && navigator.share && { icon: 'share', label: 'Share', run: () => navigator.share({ title: n.title, text: (n.title ? n.title + '\n\n' : '') + toText(lines()) }).catch(() => { }) },
     saved && { icon: 'down', label: 'Export', sub: 'PDF, Markdown or text', run: () => exportSheet(S.notes.get(id)) }, saved && '-',
     saved && !n.tpl && (n.lock ? { icon: 'unlock', label: 'Remove lock', run: async () => { await commit(); await lock.unlockNote(id); await reload(); toast('Lock removed'); } } : { icon: 'lock', label: 'Lock with PIN', run: () => lockNote(id) }),
-    saved && { icon: 'file', label: 'Duplicate', run: () => leave(() => duplicate(id)) }, saved && !n.tpl && !n.lock && { icon: 'template', label: 'Save as template', run: () => { store.create({ title: n.title || 'My template', body: n.body, icon: n.icon, color: n.color, tags: n.tags, tpl: true, sink: n.sink, strike: n.strike }); toast('Saved to your templates'); } }, saved && '-',
+    saved && { icon: 'file', label: 'Duplicate', run: () => leave(() => duplicate(id)) }, saved && !n.tpl && !n.lock && { icon: 'template', label: 'Save as template', run: () => { store.create({ title: n.title || 'My template', body: n.body, icon: n.icon, color: n.color, paper: n.paper, tags: n.tags, tpl: true, sink: n.sink, strike: n.strike }); toast('Saved to your templates'); } }, saved && '-',
     saved && !n.tpl && { icon: 'archive', label: n.arch ? 'Move out of Archive' : 'Archive', run: () => leave(() => archive([id], !n.arch)) }, saved && { icon: 'trash', label: 'Delete', danger: true, run: () => leave(() => trash([id])) }]);
 }
 async function reload() { const c = cur, n = note(); if (!c) return; const b = await lock.readBody(n); c.ed.load(fromBody(b)); c.ti.value = n.title; c.savedT = n.title; c.savedB = c.ed.body(); paint(); }
@@ -158,10 +162,18 @@ export function untrash(ids) { const u = store.setMeta(ids, { trash: 0 }); toast
 export function archive(ids, on = true) { const u = store.setMeta(ids, { arch: on, ...(on ? { pin: false } : {}) }); toast(on ? (ids.length > 1 ? `${ids.length} notes archived` : 'Archived') : 'Moved back to Notes', u); }
 export async function duplicate(id) { const n = S.notes.get(id); if (n.lock) return toast('Remove the lock first, then duplicate.'); const c = store.create({ ...n, id: undefined, title: n.title ? n.title + ' (copy)' : '', pin: false, created: Date.now(), edited: Date.now() }); toast('Duplicated', () => store.destroy(c.id)); }
 const EMO = '📝 📌 ⭐ ❤️ ✅ 💡 🔥 🎯 📅 ⏰ 🗓️ 📓 📚 📖 🎓 💼 🏢 💻 📞 ✉️ 💰 🧾 💳 🏦 🛒 🛍️ 🥬 🍎 🍞 🍳 🍜 🍰 ☕ 🍷 🧳 ✈️ 🚆 🚗 🗺️ 🏖️ ⛰️ 🏨 🛂 📷 🎵 🎬 🎮 ⚽ 🏃 🧘 💊 🏥 🦷 👶 👨‍👩‍👧 🐶 🐱 🌱 🌸 ☀️ 🌧️ 🏠 🛋️ 🔧 🧹 🔑 🔒 🎁 🎂 🎄 🎉 💍 👗 👟 🧠 🙏 🌙 🚀 ⚠️ ❓'.split(' ');
-export function styleSheet(n, on) {
-  let c = n.color, i = n.icon; const s = sheet({ title: 'Colour and emoji', body: `<div class="hues" role="radiogroup" aria-label="Colour"><button role="radio" data-c="" aria-label="No colour" aria-checked="${!c}" class="hue nil"></button>${Object.keys(HUES).map(k => `<button role="radio" data-c="${k}" aria-label="${k}" aria-checked="${c === k}" class="hue" style="--h:${HUES[k]}"></button>`).join('')}</div><div class="emos"><button data-e="" class="no" aria-label="No emoji">${icon('x')}</button>${EMO.map(e => `<button data-e="${e}" aria-pressed="${e === i}">${e}</button>`).join('')}</div><label class="fm">Any other emoji<input class="in oe" maxlength="16" placeholder="Type or paste one" autocomplete="off"></label>` });
-  s.body.onclick = e => { const h = e.target.closest('[data-c]'), m = e.target.closest('[data-e]'); if (h) { c = h.dataset.c; $$('[data-c]', s.el).forEach(x => x.setAttribute('aria-checked', x === h)); on({ color: c }); } if (m) { i = m.dataset.e; $$('[data-e]', s.el).forEach(x => x.setAttribute('aria-pressed', x === m && !!i)); on({ icon: i }); } };
-  $('.oe', s.el).oninput = e => { const v = [...new Intl.Segmenter().segment(e.target.value.trim())].map(x => x.segment).pop() || ''; if (v) on({ icon: v }); };
+export function styleSheet(n, on, tab = 'paper', only) {
+  let c = n.color, i = n.icon, pp = n.paper || ''; const tabs = [['paper', 'Paper'], ['color', 'Colour'], ['emoji', 'Emoji']];
+  const pane = { paper: () => `<div class="paps" role="radiogroup" aria-label="Paper">${[{ id: '', name: 'Plain' }, ...PAPERS].map(p => `<button role="radio" data-p="${p.id}" aria-checked="${pp === p.id}"><span class="pap ${p.id ? cls(p) : 'none'}" style="${p.id ? esc(style(p)) : ''}">${p.id ? 'Aa' : icon('x')}</span><em>${p.name}</em></button>`).join('')}</div>`,
+    color: () => `<div class="hues" role="radiogroup" aria-label="Colour"><button role="radio" data-c="" aria-label="No colour" aria-checked="${!c}" class="hue nil"></button>${Object.keys(HUES).map(k => `<button role="radio" data-c="${k}" aria-label="${k}" aria-checked="${c === k}" class="hue" style="--h:${HUES[k]}"></button>`).join('')}</div><p class="hint">Colour also tints lined, grid and dotted paper. Scenes keep their own colours.</p>`,
+    emoji: () => `<div class="emos"><button data-e="" class="no" aria-label="No emoji">${icon('x')}</button>${EMO.map(e => `<button data-e="${e}" aria-pressed="${e === i}">${e}</button>`).join('')}</div><label class="fm">Any other emoji<input class="in oe" maxlength="16" placeholder="Type or paste one" autocomplete="off"></label>` };
+  const s = sheet({ title: only ? 'Choose an emoji' : 'Paper, colour and emoji', cls: 'styles', body: `${only ? '' : `<div class="seg" role="radiogroup" aria-label="Choose what to change">${tabs.map(([k, l]) => `<button role="radio" data-tab2="${k}">${l}</button>`).join('')}</div>`}<div class="pane"></div>` });
+  const draw = () => { $('.pane', s.el).innerHTML = pane[tab](); $$('[data-tab2]', s.el).forEach(b => b.setAttribute('aria-checked', b.dataset.tab2 === tab)); const o = $('.oe', s.el); if (o) o.oninput = e => { const v = [...new Intl.Segmenter().segment(e.target.value.trim())].map(x => x.segment).pop() || ''; if (v) on({ icon: v }); }; }; draw();
+  s.body.onclick = e => {
+    const b = x => e.target.closest(x), pick = (x, a, v) => $$(x, s.el).forEach(y => y.setAttribute(a, y === v)); let t;
+    if ((t = b('[data-tab2]'))) { tab = t.dataset.tab2; draw(); } else if ((t = b('[data-p]'))) { pp = t.dataset.p; pick('[data-p]', 'aria-checked', t); on({ paper: pp || undefined }); }
+    else if ((t = b('[data-c]'))) { c = t.dataset.c; pick('[data-c]', 'aria-checked', t); on({ color: c }); } else if ((t = b('[data-e]'))) { i = t.dataset.e; pick('[data-e]', 'aria-pressed', t); on({ icon: i }); }
+  };
 }
 export function folderSheet(curF, on, title = 'Put in a folder') {
   const fs = store.folders(); const s = sheet({ title, cls: 'menu', body: `<div class="ml"><button class="mi" data-f="">${icon('x')}<span><b>No folder</b></span>${!curF ? icon('check') : ''}</button>${fs.map(f => `<button class="mi" data-f="${f.id}"><span class="fe">${f.icon ? esc(f.icon) : icon('folder')}</span><span><b>${esc(f.name)}</b></span>${curF === f.id ? icon('check') : ''}</button>`).join('')}</div><form class="addrow"><input class="in" placeholder="New folder name" aria-label="New folder name" maxlength="40" autocomplete="off"><button class="btn p">Add</button></form>` });

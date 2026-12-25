@@ -21,9 +21,10 @@ const norm = n => ({
   created: +n.created || Date.now(), edited: +n.edited || Date.now(), cm: +n.cm || 1,
   folder: n.folder || '', tags: Array.isArray(n.tags) ? n.tags.map(String) : [], color: /^[a-z]*$/.test(n.color || '') ? n.color || '' : '', icon: String(n.icon || '').slice(0, 16), pin: !!n.pin, arch: !!n.arch, trash: +n.trash || 0,
   tpl: !!n.tpl, sink: n.sink ?? null, strike: n.strike ?? null, mm: +n.mm || 1,
+  ...(/^[a-z-]+$/.test(n.paper || '') ? { paper: n.paper } : {}),
 });
 const CONTENT = ['title', 'body', 'imgs', 'lock', 'enc', 'edited', 'cm'];
-const META = ['folder', 'tags', 'color', 'icon', 'pin', 'arch', 'trash', 'tpl', 'sink', 'strike', 'mm'];
+const META = ['folder', 'tags', 'color', 'icon', 'pin', 'arch', 'trash', 'tpl', 'sink', 'strike', 'mm', 'paper'];
 const pick = (o, ks) => Object.fromEntries(ks.map(k => [k, o[k]]));
 
 let last = 0; export const stamp = () => (last = Math.max(Date.now(), last + 1));
@@ -72,7 +73,7 @@ export function setContent(id, p, { touch = true } = {}) {
 }
 export function setMeta(ids, p) {
   ids = [].concat(ids); const before = ids.map(i => S.notes.get(i)).filter(Boolean);
-  const rows = before.map(n => ({ ...n, ...(typeof p === 'function' ? p(n) : p), mm: stamp() }));
+  const rows = before.map(n => norm({ ...n, ...(typeof p === 'function' ? p(n) : p), mm: stamp() }));
   rows.forEach(n => { S.notes.set(n.id, n); put('notes', n); }); dirty(); emit(ids);
   return () => setMeta(ids, n => { const o = before.find(b => b.id === n.id); return o ? pick(o, META) : {}; });
 }
